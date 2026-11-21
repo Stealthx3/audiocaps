@@ -19,7 +19,7 @@ _Standard: VM-LAB-STANDARD v1.2 · Created 2026-11-08_
 | lab-audiocaps-main | vm | lab-base-debian13 | 4 / 6 GB | Rust build, tests, cargo-deny | clean, provisioned |
 | lab-audiocaps-capture | vm | lab-base-debian13 | 4 / 6 GB | capture fixtures: PipeWire, PulseAudio, ALSA-only; 2 emulated ich9 HDA cards, standard (non-cloud) kernel; snapshot `usb-audio` adds an emulated USB Audio (UAC1) device and the phase 2 CLI; `phase3` adds the phase 3 CLI, libasound2-dev and snd-virmidi/snd-seq-dummy loaded at boot; `phase4` adds libpipewire/libpulse dev packages and clang, and pins VirMIDI to card index 10; `phase7` adds libjack-jackd2-dev and v4l-utils | audio-base, tooling, usb-audio, phase3, phase4, phase7 |
 
-| lab-audiocaps-snap | vm | noble-base (Ubuntu 24.04 cloud image, used read-only as backing) | 4 / 6 GB | phase 9 sandbox gate, Snap half: snapd strict, PipeWire, rtkit, xdg-desktop-portal, 2 emulated ich9 HDA cards, vivid CEC (linux-modules-extra) | clean |
+| lab-audiocaps-snap | vm | noble-base (Ubuntu 24.04 cloud image, used read-only as backing) | 4 / 6 GB | phase 9 sandbox gate, Snap half: snapd strict, PipeWire, rtkit, xdg-desktop-portal, 2 emulated ich9 HDA cards, vivid CEC (linux-modules-extra) | clean, gate (provisioned by `gate-sandbox.sh setup`, shut off) |
 
 Other projects' lab guests may be running; never run more than 3 guests at once. Shut `main` down
 while `capture` runs if needed.
@@ -81,3 +81,4 @@ while `capture` runs if needed.
 - 2026-11-11 — main: libjack-jackd2-dev added (jack-sys needs jack.pc at build time). capture: jackd2 and bluez installed for the phase 5 checks (not in a snapshot).
 - 2026-11-14 — capture: snapshot `phase7` (+ libjack-jackd2-dev, v4l-utils). lab-pulseaudio recaptured with `/usr/share/alsa/pulse-alsa.conf`.
 - 2026-11-13 — main: podman, mono-mcs, mono-runtime, valgrind; cbindgen 0.29.2 (cargo install). capture (no snapshot): flatpak, snapd, rtkit, xdg-desktop-portal, PipeWire stack, the freedesktop 24.08 runtime from Flathub. New guest `lab-audiocaps-snap` (Ubuntu 24.04) on `noble-base.qcow2` with a second ich9 HDA added by virt-xml.
+- 2026-11-21 — All guests moved to the libvirt pool `VMDisks` (`LAB_POOL=VMDisks`; `lab.sh doctor` fails on `default`). `lab-audiocaps-snap` was damaged in the move: destroyed and recreated in VMDisks on `noble-base.qcow2`, second ich9 HDA added, provisioned with `GATE_FLATPAK=0 gate-sandbox.sh setup`, snapshot `gate`. The snap half of the sandbox gate reran with the same results as 2026-11-13.
