@@ -64,3 +64,6 @@ CLAUDE.local.md
 .env.*
 *.local
 .claude/phone-alerts.local.json
+
+# Local VM disk copies (lab guests live in the libvirt pool, never in the repo)
+.lab/
