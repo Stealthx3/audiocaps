@@ -4,7 +4,7 @@ name: Progress page
 on:
   push:
     branches: [main]
-    paths: [docs/PLAN.md, progress.config.json, scripts/progress.mjs, .github/workflows/pages.yml]
+    paths: [docs/PLAN.md, progress.config.json, scripts/progress.mjs, .icesuite.json, .github/workflows/pages.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,6 +24,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: Stealthx3/icesuite-devkit@v1.0.0   # installs the devkit .icesuite.json pins
       - run: node scripts/progress.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
