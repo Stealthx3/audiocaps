@@ -233,6 +233,7 @@ cmd_summary() {
   for r in "$W"/*.raw; do echo "== $(basename "$r")"; cat "$r"; done
   echo "== wp-clients (while the sandboxed client is connected)"; cat "$W/wp-clients.txt" 2>/dev/null || true
   for f in "$W"/*.server-dump.json; do
+    [ -e "$f" ] || continue # only the Flatpak half writes these
     echo "== $(basename "$f")"
     python3 -c '
 import json, sys, collections
@@ -251,7 +252,7 @@ else:
   for f in "$W"/*cecdump.json; do echo "== $(basename "$f")"; head -c 600 "$f"; cat "${f%.json}.err" 2>/dev/null | tail -2; echo; done
   echo "== snap denials, auto plugs"; cat "$W/snap-auto-denials.txt" 2>/dev/null || true
   echo "== snap denials, every plug"; cat "$W/snap-denials.txt" 2>/dev/null || true
-  echo "== fp-python"; head -4 "$W/fp-python.txt" 2>/dev/null; tail -2 "$W/fp-python.err" 2>/dev/null || true
+  echo "== fp-python"; head -4 "$W/fp-python.txt" 2>/dev/null || true; tail -2 "$W/fp-python.err" 2>/dev/null || true
   for e in "$W"/*.err; do [ -s "$e" ] && { echo "== $(basename "$e")"; tail -3 "$e"; }; done; true
 }
 
