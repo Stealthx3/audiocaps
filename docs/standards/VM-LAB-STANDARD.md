@@ -1,4 +1,4 @@
-# VM Lab Standard (v1.2)
+# VM Lab Standard (v1.3)
 
 > **Instruction to Claude:** If this file is in a project, **all building, running and testing of project
 > code happens inside a lab guest (KVM VM or LXC container) managed by the host's libvirt**, never
@@ -265,7 +265,7 @@ The user must be able to open virt-manager at any time and see what Claude is do
 
 ```markdown
 # Lab — <project>
-_Standard: VM-LAB-STANDARD v1.2 · Created <YYYY-MM-DD>_
+_Standard: VM-LAB-STANDARD v1.3 · Created <YYYY-MM-DD>_
 
 ## Host (from lab.sh doctor)
 - libvirt <ver>, virt-install <ver>, virt-manager: yes/no, KVM: yes, LXC driver: yes/no
@@ -301,7 +301,7 @@ _Standard: VM-LAB-STANDARD v1.2 · Created <YYYY-MM-DD>_
 
 ```bash
 #!/usr/bin/env bash
-# lab.sh — VM Lab Standard v1.2. Manage libvirt lab guests for this project.
+# lab.sh — VM Lab Standard v1.3. Manage libvirt lab guests for this project.
 # Usage: scripts/lab.sh <doctor|up|view|ip|ssh|exec|push|run|pull|snap|revert|snaps|down|destroy|list> [args]
 #   up [role]            create/start lab-<project>-<role> (default role: main)
 #   view [role]          open the guest's console in Virtual Machine Manager
