@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: Stealthx3/icesuite-devkit@v1.0.0   # installs the devkit .icesuite.json pins
+      - uses: Stealthx3/icesuite-devkit@v1.0.1   # installs the devkit .icesuite.json pins
       - run: node scripts/progress.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
