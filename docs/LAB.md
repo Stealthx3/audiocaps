@@ -1,5 +1,5 @@
 # Lab — audiocaps
-_Standard: VM-LAB-STANDARD v1.3 · Created 2026-11-08_
+_Standard: VM-LAB-STANDARD v1.4 · Created 2026-11-08_
 
 ## Host (from lab.sh doctor)
 - virt-install 5.1.0, virt-manager: yes, KVM: yes, LXC driver: yes
