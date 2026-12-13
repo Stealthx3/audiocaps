@@ -15,7 +15,7 @@
     "PROGRESS-BAR-STANDARD": "v1",
     "REPO-STRUCTURE-STANDARD": "v1",
     "TOKEN-USAGE-OPTIMIZATION-STANDARD": "v1.3",
-    "VM-LAB-STANDARD": "v1.3"
+    "VM-LAB-STANDARD": "v1.4"
   },
   "lab": {
     "env": "lab.env",
