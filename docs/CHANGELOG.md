@@ -19,12 +19,10 @@ within v1).
   receiver waking or going to standby). These were missed under plain ALSA. New watch cause
   `alsa_control`.
 
-### Changed
-
-- `ac_can_play` checks the IEC 61937 carrier for passthrough. With a compressed codec, `channels` and
-  `rate_hz` are the carrier (E-AC-3 2 channels at 192 kHz, TrueHD and DTS-HD MA 8 channels at
-  192 kHz), and the path must carry them. Requests without them answer as before, and `bits` is
-  ignored for compressed codecs.
+- `ac_can_play` can check the IEC 61937 carrier for passthrough: a request's new `carrier`
+  (`{"channels":8,"rate_hz":192000}` for TrueHD and DTS-HD MA, `{"channels":2,"rate_hz":192000}` for
+  E-AC-3) must also fit the path. Requests without `carrier` answer exactly as in 1.0, so content
+  `channels`, `rate_hz` and `bits` are still ignored for compressed codecs.
 
 ### Fixed
 

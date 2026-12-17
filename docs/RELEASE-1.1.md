@@ -18,7 +18,7 @@ rules, unless it is ready before 1.1.0 is tagged (decision of 17 Dec).
   as before.
 - **Behaviour a 1.0 consumer relies on doesn't change:**
   - `endpoint.sink` is still present only when the ELD is valid.
-  - `ac_can_play` answers a request without a carrier rate or channel count exactly as before.
+  - `ac_can_play` answers every request without the new `carrier` field exactly as before.
 
 ## (a) A sink that is present but whose ELD isn't valid
 
@@ -48,10 +48,12 @@ the IEC 61937 carrier to fit the path:
 | E-AC-3 | 2 channels at 192 kHz |
 | TrueHD, DTS-HD MA | 8 channels at 192 kHz (HBR) |
 
-- When the request has `channels` or `rate_hz` with a compressed codec, they're the carrier. They're
-  checked against the path's channels and rates, as for LPCM. The answer is `no` with the carrier named,
-  or `unknown` when the path's channels or rates aren't known.
-- A request without them answers as in 1.0, and `bits` is ignored for compressed codecs.
+- A new optional request field, `carrier` (`{"channels", "rate_hz"}`), asks for the check: they're
+  checked against the path's channels and rates, as for LPCM. The answer is `no` with the carrier
+  named, or `unknown` when the path's channels or rates aren't known.
+- Without `carrier`, the answer is exactly 1.0's: for a compressed codec, the top-level `channels`,
+  `rate_hz` and `bits` describe the content and are ignored. (Review of audiocaps#10: reading them
+  as the carrier would have turned 1.0's yes for 5.1 AC-3 on a 2-channel S/PDIF path into a no.)
 - `docs/consumers.md` gives the carrier table and the IceFin-style calls.
 
 ## (c) The watch hears ALSA control events
@@ -72,8 +74,8 @@ ELD through an ALSA control event only, so under plain ALSA the watch never fire
 
 ## Tests
 
-- **Unit:** the control-name filter; `can_play` carrier checks for each codec, plus requests without a
-  carrier, which keep the 1.0 answers.
+- **Unit:** the control-name filter; `can_play` with and without `carrier`, including 1.0-style calls
+  with the content's 5.1/7.1 layout on a 2-channel path (still yes) and E-AC-3's carrier there (no).
 - **Fixtures:** `synthetic-hdmi-earc-cec` with the ELD control zeroed and the jack control on (made in a
   temporary copy by the test):
   - `sink_presence` is `present: true, eld_valid: false`, `sink` is empty, and the layer detail names

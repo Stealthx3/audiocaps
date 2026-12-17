@@ -595,6 +595,24 @@ pub struct AppRequest {
     /// End-to-end latency target in microseconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub latency_target_us: Option<u32>,
+    /// For a compressed codec: the IEC 61937 carrier the stream travels in, which the path must
+    /// also carry (schema 1.8.0). Only this field makes `can_play` check the carrier; the top-level
+    /// `channels`, `rate_hz` and `bits` describe the content and are ignored for compressed codecs,
+    /// as in 1.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carrier: Option<Carrier>,
+}
+
+/// An IEC 61937 carrier: AC-3 and DTS 2 channels at 48 kHz, E-AC-3 2 channels at 192 kHz, TrueHD
+/// and DTS-HD MA 8 channels at 192 kHz (HBR).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Carrier {
+    /// Channels of the carrier.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels: Option<u8>,
+    /// Sample rate of the carrier in Hz.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rate_hz: Option<u32>,
 }
 
 /// Software codecs the application could load (opt-in check). Presence is read from the
