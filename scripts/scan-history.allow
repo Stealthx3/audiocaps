@@ -10,3 +10,7 @@
 ^192\.168\.1\.4$
 ^00[:_]11[:_]22[:_]33[:_]44[:_]55$
 ^00[:_]1[aA][:_]7[dD][:_][dD][aA][:_]71[:_]13$
+# Synthetic placeholders from commit fe5de1e (PII Redaction Standard adoption: its vendored text,
+# .pii-redaction.json and the redactor's tests), not real hosts.
+^00[:_-]00[:_-]00[:_-]00[:_-]00[:_-]00$
+^[aA][aA][:_-][bB][bB][:_-][cC][cC][:_-]00[:_-]00[:_-]0[0-9]$

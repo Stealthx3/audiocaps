@@ -8,6 +8,12 @@ within v1).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-17
+
+Fixes the three gaps IceFin Player found adopting 1.0 (icefin-player#283). Additive within C ABI 1
+(`libaudiocaps.so.1`, `AC_ABI_VERSION` 1, header unchanged) and snapshot schema v1 (1.8.0): every 1.0
+call answers as before.
+
 ### Added
 
 - `endpoint.sink_presence` (schema 1.8.0) on HDMI/DP playback endpoints: `present` (hot-plug detect,
