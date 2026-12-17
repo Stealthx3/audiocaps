@@ -129,7 +129,11 @@ pub fn can_play(
     if !missing.is_empty() {
         return Answer::Unknown(format!(
             "not known for this path{}: {}",
-            if passthrough { " (for the carrier)" } else { "" },
+            if passthrough {
+                " (for the carrier)"
+            } else {
+                ""
+            },
             missing.join(", ")
         ));
     }

@@ -116,7 +116,7 @@
     "layers",
     "endpoints"
   ],
-  "x-audiocaps-schema-version": "1.7.0",
+  "x-audiocaps-schema-version": "1.8.0",
   "$defs": {
     "SnapshotSource": {
       "description": "What a snapshot was taken from.",
@@ -2223,6 +2223,17 @@
             }
           ]
         },
+        "sink_presence": {
+          "description": "Whether a sink is attached and whether its ELD is valid, for HDMI/DP playback when the sink\nfield group is in scope (schema 1.8.0). A receiver in standby is `present` without a valid\nELD: `sink` is then empty, as for an unplugged cable, and this tells the two apart.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SinkPresence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "active_probe": {
           "description": "Active probe result, when the application asked for one on this endpoint.",
           "anyOf": [
@@ -3809,6 +3820,35 @@
             "text"
           ]
         }
+      ]
+    },
+    "SinkPresence": {
+      "description": "Whether a sink is attached to an HDMI/DP output, and whether its ELD is valid.",
+      "type": "object",
+      "properties": {
+        "present": {
+          "description": "A monitor or receiver is attached (hot-plug detect): the kernel's `HDMI/DP,pcm=N Jack`\ncontrol.",
+          "$ref": "#/$defs/Value5"
+        },
+        "eld_valid": {
+          "description": "The sink's ELD is valid: the ALSA `ELD` control is non-empty, or the kernel's ELD text says\nso. A present sink without a valid ELD is in standby or still negotiating.",
+          "$ref": "#/$defs/Value5"
+        },
+        "last_sink": {
+          "description": "While the sink is present without a valid ELD: its record from the previous snapshot of the\nsame endpoint (the watch's or the runtime's), as last read. Its provenance keeps the time of\nthat read.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SinkRecord"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "present",
+        "eld_valid"
       ]
     },
     "Value18": {
