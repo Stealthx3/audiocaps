@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: LGPL-2.1-or-later -->
 # Release 1.1 plan (Linux)
 
-Status: **in progress** on `feat/1.1-sink-state-carrier-ctl-events`. Tagging and releasing wait for the
+Status: **ready for review** on `feat/1.1-sink-state-carrier-ctl-events`; the gate passed on 17 Dec. Tagging and releasing wait for the
 maintainer. The tasks are tracked in `docs/PLAN.md` (Phase 10).
 
 IceFin Player adopted 1.0.0 and found three gaps (icefin-player#283). It works around all three for now,

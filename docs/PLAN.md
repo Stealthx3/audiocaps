@@ -88,4 +88,4 @@ Open items (not phase tasks):
 - [x] **10.2** Sink present but not valid: `sink_presence` with the last descriptors
 - [x] **10.3** `ac_can_play` checks the passthrough carrier's rate and channels
 - [x] **10.4** The watch re-probes on ALSA control events (ELD, HDMI/DP jack)
-- [ ] **10.5** Gate: tests, goldens, the examples on the 1.1 library, the ALSA-only watch in the lab
+- [x] **10.5** Gate: tests, goldens, the examples on the 1.1 library, the ALSA-only watch in the lab
