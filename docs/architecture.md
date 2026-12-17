@@ -135,7 +135,9 @@ Golden snapshots live next to each fixture as `tests/fixtures/<name>.snapshot.js
   no stream is created, nothing is linked.
 - `Runtime::watch(scope)` runs a watch thread with its own PipeWire session (subscribed to node,
   device and metadata changes), a PulseAudio subscription (sink, source, card, server), and an
-  inotify watch on `/dev/snd` (create/delete; nothing under it is opened). A change re-probes the
+  inotify watch on `/dev/snd` (create/delete; nothing under it is opened), and since 1.1 each card's
+  control interface subscribed to events (`ELD` and HDMI/DP jack changes count; nothing else is
+  opened). A change re-probes the
   watched scope, reusing the sessions' current server state; the update is published as a new
   generation and delivered with its diff. Updates that change nothing in scope are dropped.
   `AUDIOCAPS_WATCH_TRACE=1` prints per-task timings to stderr.

@@ -6,7 +6,10 @@
 //! - the kernel: an inotify watch on `/dev/snd` for device nodes appearing or disappearing
 //!   (nothing under `/dev/snd` is opened; only the directory is watched);
 //! - PipeWire: the watch's own session, subscribed to node, device and metadata changes;
-//! - PulseAudio: a subscription to sink, source, card and server events.
+//! - PulseAudio: a subscription to sink, source, card and server events;
+//! - ALSA controls: each card's control interface, subscribed to events, for a sink's ELD or HDMI/DP
+//!   jack changing (a receiver waking or going to standby). Only the control interface is opened,
+//!   never a PCM, and other control traffic (volume) is drained and ignored.
 //!
 //! The re-probe reuses the sessions' current server state instead of reconnecting, which keeps
 //! event-to-snapshot latency low. Events whose re-probe changes nothing in scope are dropped.
@@ -38,6 +41,59 @@ pub enum Cause {
     PipeWire,
     /// A PulseAudio sink, source, card or server setting changed.
     PulseAudio,
+    /// A sink's ELD or HDMI/DP jack control changed (ALSA control event).
+    AlsaControl,
+}
+
+/// Whether an ALSA control event can change a sink: the `ELD` control, or an HDMI/DP jack.
+pub(crate) fn sink_control(name: &str) -> bool {
+    name == "ELD"
+        || (name.ends_with(" Jack") && (name.starts_with("HDMI") || name.starts_with("DP")))
+}
+
+/// One card's control interface, subscribed to events.
+struct CtlEvents {
+    ctl: alsa::ctl::Ctl,
+}
+
+impl CtlEvents {
+    /// Every card's control interface under `/dev/snd`.
+    fn open_all() -> Vec<Self> {
+        let Ok(dir) = std::fs::read_dir("/dev/snd") else {
+            return vec![];
+        };
+        let mut cards: Vec<u32> = dir
+            .flatten()
+            .filter_map(|e| e.file_name().to_str()?.strip_prefix("controlC")?.parse().ok())
+            .collect();
+        cards.sort_unstable();
+        cards
+            .into_iter()
+            .filter_map(|card| {
+                let ctl = alsa::ctl::Ctl::new(&format!("hw:{card}"), true).ok()?;
+                ctl.subscribe_events(true).ok()?;
+                Some(Self { ctl })
+            })
+            .collect()
+    }
+
+    /// Drains the pending events; true if one was about a sink control.
+    fn drain(&self) -> bool {
+        let mut hit = false;
+        // Bounded, so a flood of mixer events can't stall the watch.
+        for _ in 0..256 {
+            match self.ctl.read() {
+                Ok(Some(ev)) => {
+                    let id = ev.get_id();
+                    if id.get_name().is_ok_and(sink_control) {
+                        hit = true;
+                    }
+                }
+                _ => break,
+            }
+        }
+        hit
+    }
 }
 
 /// One update.
@@ -110,6 +166,8 @@ const SETUP: Duration = Duration::from_millis(500);
 
 struct Sources {
     inotify: Option<Inotify>,
+    /// Card control interfaces, when the scope has playback endpoints with the sink chain or ALSA.
+    ctls: Option<Vec<CtlEvents>>,
     pw: Option<PwSession>,
     pulse: Option<PulseSession>,
     next_retry: Instant,
@@ -133,8 +191,14 @@ impl Sources {
                 Some(i)
             })
             .flatten();
+        let sinks = live
+            && endpoints
+            && scope.directions.includes(&audiocaps_model::Direction::Playback)
+            && (scope.layers.includes(&LayerKind::SinkChain)
+                || scope.layers.includes(&LayerKind::AlsaUserspace));
         let mut s = Self {
             inotify,
+            ctls: sinks.then(CtlEvents::open_all),
             pw: None,
             pulse: None,
             next_retry: Instant::now(),
@@ -221,6 +285,13 @@ impl Sources {
             && !ev.is_empty()
         {
             causes.push(Cause::Kernel);
+            // Cards may have come or gone.
+            if self.ctls.is_some() {
+                self.ctls = Some(CtlEvents::open_all());
+            }
+        }
+        if self.ctls.as_ref().is_some_and(|c| c.iter().fold(false, |hit, c| c.drain() || hit)) {
+            causes.push(Cause::AlsaControl);
         }
         if want_servers && (self.pw.is_none() || self.pulse.is_none()) {
             self.connect_servers(root);
@@ -300,6 +371,9 @@ fn run(
         if causes.contains(&Cause::Kernel) {
             crate::sysfs::invalidate_cache();
             crate::alsa::live::invalidate_cache();
+        } else if causes.contains(&Cause::AlsaControl) {
+            // The kernel's ELD text changes with the control.
+            crate::sysfs::invalidate_cache();
         }
         let coalesced = noticed.elapsed();
         let snap = probe(&mut src, &causes);
@@ -324,6 +398,27 @@ fn run(
         };
         if tx.send(ev).is_err() {
             return;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sink_control;
+
+    #[test]
+    fn only_sink_controls_count() {
+        for n in ["ELD", "HDMI/DP,pcm=3 Jack", "HDMI Jack", "DP,pcm=8 Jack"] {
+            assert!(sink_control(n), "{n}");
+        }
+        for n in [
+            "Master Playback Volume",
+            "Headphone Jack",
+            "Front Mic Jack",
+            "IEC958 Playback Switch",
+            "ELD2",
+        ] {
+            assert!(!sink_control(n), "{n}");
         }
     }
 }

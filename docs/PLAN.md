@@ -81,3 +81,11 @@ Open items (not phase tasks):
 - [x] **9.2** Consumer docs: C, C++, Python, .NET, mpv mapping
 - [x] **9.3** Flatpak and Snap permission templates
 - [x] **9.4** Gate: doc examples pass; sandbox release gate passes
+
+## Phase 10 — Release 1.1: gaps from IceFin Player's adoption
+
+- [ ] **10.1** Plan: ABI 1 and schema stay compatible; tests and lab checks (`docs/RELEASE-1.1.md`)
+- [ ] **10.2** Sink present but not valid: `sink_presence` with the last descriptors
+- [ ] **10.3** `ac_can_play` checks the passthrough carrier's rate and channels
+- [ ] **10.4** The watch re-probes on ALSA control events (ELD, HDMI/DP jack)
+- [ ] **10.5** Gate: tests, goldens, the examples on the 1.1 library, the ALSA-only watch in the lab

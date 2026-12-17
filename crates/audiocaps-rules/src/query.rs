@@ -50,26 +50,38 @@ pub fn can_play(
             .join(", ")
     };
     let codec = format.codec.clone().unwrap_or(Codec::Lpcm);
-    if codec != Codec::Lpcm {
-        return match eff.caps.passthrough.as_ref().and_then(|v| v.known()) {
-            Some(list) if list.iter().any(|c| c.codec == codec) => Answer::Yes,
-            Some(_) => Answer::No(format!(
-                "{} doesn't pass through on this path{}",
-                codec_name(&codec),
-                match limited(audiocaps_model::FieldGroup::Passthrough) {
-                    l if l.is_empty() => String::new(),
-                    l => format!(" (limited by {l})"),
-                }
-            )),
-            None => Answer::Unknown("passthrough formats for this path aren't known".into()),
-        };
+    let passthrough = codec != Codec::Lpcm;
+    if passthrough {
+        match eff.caps.passthrough.as_ref().and_then(|v| v.known()) {
+            Some(list) if list.iter().any(|c| c.codec == codec) => {}
+            Some(_) => {
+                return Answer::No(format!(
+                    "{} doesn't pass through on this path{}",
+                    codec_name(&codec),
+                    match limited(audiocaps_model::FieldGroup::Passthrough) {
+                        l if l.is_empty() => String::new(),
+                        l => format!(" (limited by {l})"),
+                    }
+                ));
+            }
+            None => {
+                return Answer::Unknown("passthrough formats for this path aren't known".into());
+            }
+        }
+        // The codec is listed. Channels and rate, when the app gives them, are the IEC 61937
+        // carrier (E-AC-3: 2 channels at 192 kHz; TrueHD and DTS-HD MA: 8 channels at 192 kHz),
+        // which the path must carry like LPCM. Without them the answer is as in 1.0.
+        if format.channels.is_none() && format.rate_hz.is_none() {
+            return Answer::Yes;
+        }
     }
+    let carrier = if passthrough { " carrier" } else { "" };
     let mut missing = vec![];
     if let Some(ch) = format.channels {
         match eff.caps.channels.as_ref().and_then(|v| v.known()) {
             Some(r) if u32::from(ch) > r.max || u32::from(ch) < r.min => {
                 return Answer::No(format!(
-                    "{ch} channels; the path carries {}–{}{}",
+                    "{ch} channels{carrier}; the path carries {}–{}{}",
                     r.min,
                     r.max,
                     match limited(audiocaps_model::FieldGroup::Channels) {
@@ -86,7 +98,7 @@ pub fn can_play(
         match eff.caps.rates.as_ref().and_then(|v| v.known()) {
             Some(RateSet::Discrete { rates_hz }) if !rates_hz.contains(&rate) => {
                 return Answer::No(format!(
-                    "{rate} Hz; the path carries {rates_hz:?}{}",
+                    "{rate} Hz{carrier}; the path carries {rates_hz:?}{}",
                     match limited(audiocaps_model::FieldGroup::Rates) {
                         l if l.is_empty() => String::new(),
                         l => format!(" (limited by {l})"),
@@ -94,13 +106,16 @@ pub fn can_play(
                 ));
             }
             Some(RateSet::Continuous { min_hz, max_hz }) if rate < *min_hz || rate > *max_hz => {
-                return Answer::No(format!("{rate} Hz; the path carries {min_hz}–{max_hz} Hz"));
+                return Answer::No(format!(
+                    "{rate} Hz{carrier}; the path carries {min_hz}–{max_hz} Hz"
+                ));
             }
             Some(_) => {}
             None => missing.push("rates"),
         }
     }
-    if let Some(bits) = format.bits {
+    // A compressed stream travels as 16-bit IEC 61937 frames: the app's bit depth doesn't apply.
+    if let Some(bits) = format.bits.filter(|_| !passthrough) {
         match eff.caps.sample_formats.as_ref().and_then(|v| v.known()) {
             Some(f) => {
                 let max = f.iter().filter_map(format_bits).max().unwrap_or(0);
@@ -112,7 +127,11 @@ pub fn can_play(
         }
     }
     if !missing.is_empty() {
-        return Answer::Unknown(format!("not known for this path: {}", missing.join(", ")));
+        return Answer::Unknown(format!(
+            "not known for this path{}: {}",
+            if passthrough { " (for the carrier)" } else { "" },
+            missing.join(", ")
+        ));
     }
     // Every asked field is known for the path. A `partial` path (some layers unread) still
     // answers yes: the unread layers are named in the path's availability and findings.

@@ -44,6 +44,18 @@ pub fn probe_with(root: &SystemRoot, scope: &ProbeScope, opts: &ProbeOptions) ->
     probe_inner(root, scope, opts, Prefilled::default(), None)
 }
 
+/// Like [`probe_with`], over a previous snapshot of the same system: what a runtime or a watch does
+/// on each re-probe. The previous snapshot supplies `sink_presence.last_sink` while a sink is in
+/// standby, and the rules' history.
+pub fn probe_after(
+    root: &SystemRoot,
+    scope: &ProbeScope,
+    opts: &ProbeOptions,
+    previous: &Snapshot,
+) -> Snapshot {
+    probe_inner(root, scope, opts, Prefilled::default(), Some(previous))
+}
+
 /// Server state a caller already holds (the watch keeps live sessions): those backends don't
 /// run again.
 #[derive(Default)]
@@ -244,6 +256,7 @@ pub(crate) fn probe_inner<'a>(
     let codecs = res.codecs.take();
     let active = res.active.take();
     let mut snap = crate::assemble::snapshot(root, scope, now, &cards, found, res);
+    carry_last_sink(&mut snap, previous);
     let p = |what: &str| audiocaps_model::Provenance {
         layer: LayerKind::Environment,
         source: audiocaps_model::Source::derived(what.to_string()),
@@ -1233,3 +1246,26 @@ mod tests {
         assert!(!alsa_work(&wrong_layer, &f).any());
     }
 }
+
+/// A sink that is present without a valid ELD (a receiver in standby) keeps the record the previous
+/// snapshot had for the same endpoint, as `sink_presence.last_sink`: the last descriptors read.
+pub(crate) fn carry_last_sink(snap: &mut Snapshot, previous: Option<&Snapshot>) {
+    let Some(prev) = previous else { return };
+    for e in &mut snap.endpoints {
+        let Some(p) = e.sink_presence.as_mut().filter(|p| p.standby()) else {
+            continue;
+        };
+        if e.sink.is_some() {
+            continue;
+        }
+        let Some(old) = prev.endpoints.iter().find(|o| o.id == e.id) else {
+            continue;
+        };
+        p.last_sink = old
+            .sink
+            .clone()
+            .map(Box::new)
+            .or_else(|| old.sink_presence.as_ref().and_then(|o| o.last_sink.clone()));
+    }
+}
+

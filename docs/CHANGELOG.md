@@ -8,6 +8,24 @@ within v1).
 
 ## [Unreleased]
 
+### Added
+
+- `endpoint.sink_presence` (schema 1.8.0) on HDMI/DP playback endpoints: `present` (hot-plug detect,
+  from the `HDMI/DP,pcm=N Jack` control), `eld_valid`, and, while a sink is present without a valid
+  ELD (a receiver in standby), `last_sink`, the record from the previous snapshot of a context or
+  watch. The sink layer's reason now names standby, not "nothing connected". `sink` itself is
+  unchanged.
+- The watch re-probes on ALSA control events: a sink's `ELD` or HDMI/DP jack control changing (a
+  receiver waking or going to standby). These were missed under plain ALSA. New watch cause
+  `alsa_control`.
+
+### Changed
+
+- `ac_can_play` checks the IEC 61937 carrier for passthrough. With a compressed codec, `channels` and
+  `rate_hz` are the carrier (E-AC-3 2 channels at 192 kHz, TrueHD and DTS-HD MA 8 channels at
+  192 kHz), and the path must carry them. Requests without them answer as before, and `bits` is
+  ignored for compressed codecs.
+
 ### Fixed
 
 - `audiocaps capture` redaction missed PipeWire's `application.process.machine_id` and

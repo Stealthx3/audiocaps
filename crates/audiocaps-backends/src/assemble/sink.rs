@@ -9,7 +9,7 @@
 use audiocaps_model::{
     AppliedQuirk, Availability, CapabilitySet, CecBus, Codec, CodecCapability, Confidence,
     CorrelationId, CorrelationKey, FieldGroup, HdmiLink, LayerCapabilities, LayerKind, QuirkEffect,
-    Range, RateSet, Sensitive, SensitiveKind, SinkIdentity, SinkRecord, Source, Speaker,
+    Range, RateSet, Sensitive, SensitiveKind, SinkIdentity, SinkPresence, SinkRecord, Source, Speaker,
     UnknownReason, Value,
 };
 use audiocaps_parse::edid::{Edid, Latency, parse_edid};
@@ -52,9 +52,18 @@ pub(crate) struct SinkView {
     pub record: Option<SinkRecord>,
     pub layer: LayerCapabilities,
     pub correlation: Option<CorrelationKey>,
+    pub presence: Option<SinkPresence>,
 }
 
 const NO_SINK: &str = "nothing connected (the ELD is empty)";
+const STANDBY: &str = "a sink is present, but its ELD isn't valid (standby, or still negotiating)";
+
+/// The PCM device an HDMI/DP jack control names: `HDMI/DP,pcm=3 Jack` is device 3.
+pub(crate) fn jack_pcm(name: &str) -> Option<u32> {
+    let rest = name.strip_suffix(" Jack")?;
+    let (_, n) = rest.rsplit_once("pcm=")?;
+    n.parse().ok()
+}
 
 /// Speaker positions per CTA-861 speaker allocation bit.
 fn speakers(mask: u16) -> Vec<Speaker> {
@@ -180,6 +189,48 @@ impl Ctx<'_> {
         }
     }
 
+    /// Whether a sink is attached to this PCM (its HDMI/DP jack control) and whether its ELD is
+    /// valid (the ELD control non-empty, or the kernel's ELD text bound to this PCM). None when
+    /// neither is known.
+    fn presence_for(&self, data: Option<&CardData>, card: u32, device: u32) -> Option<SinkPresence> {
+        let controls: Vec<&crate::alsa::dump::ControlDump> = self
+            .res
+            .alsa
+            .as_ref()
+            .and_then(|d| d.card(card))
+            .map(|c| c.controls.iter().flatten().collect())
+            .unwrap_or_default();
+        let jack = controls
+            .iter()
+            .find(|x| x.kind == "boolean" && jack_pcm(&x.name) == Some(device));
+        let eld = controls
+            .iter()
+            .find(|x| x.name == "ELD" && x.device == device && x.kind == "bytes");
+        let src = |what: String| prov(LayerKind::SinkChain, self.alsa_source(what), self.now);
+        let present = match jack {
+            Some(j) => Value::measured(
+                j.values.first().is_some_and(|v| *v != 0),
+                src(format!("snd_hctl_elem_read(hw:{card}, {})", j.name)),
+            ),
+            None => Value::unknown(UnknownReason::NotExposed, Some("no HDMI/DP jack control for this PCM".into())),
+        };
+        let eld_valid = match eld {
+            Some(e) => Value::measured(
+                e.values.iter().any(|v| *v != 0),
+                src(format!("snd_hctl_elem_read(hw:{card}, ELD device {device})")),
+            ),
+            None => match self.eld_for(data, card, device) {
+                Ok((EldSrc::Text(_), source)) => Value::measured(true, prov(LayerKind::SinkChain, source, self.now)),
+                _ => Value::unknown(UnknownReason::NotExposed, Some("no ELD control for this PCM".into())),
+            },
+        };
+        (present.known().is_some() || eld_valid.known().is_some()).then_some(SinkPresence {
+            present,
+            eld_valid,
+            last_sink: None,
+        })
+    }
+
     /// The DRM connector whose EDID has the ELD's identity (same GPU when known).
     fn edid_for(&self, data: Option<&CardData>, ids: (u16, u16)) -> Option<(&DrmConnector, Edid)> {
         let bus = data.and_then(|d| d.bus_path.as_deref());
@@ -213,6 +264,7 @@ impl Ctx<'_> {
                 detail: None,
             },
             correlation: None,
+            presence: None,
         };
         if !self.field(FieldGroup::Sink) {
             return fail(
@@ -220,15 +272,22 @@ impl Ctx<'_> {
                 "the sink field group is not in scope".into(),
             );
         }
+        let presence = self.presence_for(data, card, device);
         let (eld, eld_src) = match self.eld_for(data, card, device) {
             Ok(x) => x,
             Err((r, d)) => {
-                let d = if self.res.sysfs_timed_out || self.res.alsa_timed_out {
+                if self.res.sysfs_timed_out || self.res.alsa_timed_out {
                     return fail(UnknownReason::Timeout, "backend deadline".into());
+                }
+                let d = if presence.as_ref().is_some_and(SinkPresence::standby) {
+                    STANDBY.into()
                 } else {
                     d
                 };
-                return fail(r, d);
+                return SinkView {
+                    presence,
+                    ..fail(r, d)
+                };
             }
         };
         let (mfg, product, eld_name) = eld.ids();
@@ -510,6 +569,7 @@ impl Ctx<'_> {
                 detail: None,
             },
             correlation,
+            presence,
         }
     }
 
@@ -650,5 +710,13 @@ mod tests {
         assert_eq!(edid_serial(&e).as_deref(), Some("1234"));
         e[12..16].fill(0);
         assert_eq!(edid_serial(&e), None);
+    }
+
+    #[test]
+    fn jack_names_give_the_pcm() {
+        assert_eq!(super::jack_pcm("HDMI/DP,pcm=3 Jack"), Some(3));
+        assert_eq!(super::jack_pcm("HDMI/DP,pcm=10 Jack"), Some(10));
+        assert_eq!(super::jack_pcm("HDMI Jack"), None);
+        assert_eq!(super::jack_pcm("HDMI/DP,pcm=3 Phantom"), None);
     }
 }
