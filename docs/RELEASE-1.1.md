@@ -1,8 +1,9 @@
 <!-- SPDX-License-Identifier: LGPL-2.1-or-later -->
 # Release 1.1 plan (Linux)
 
-Status: **ready for review** on `feat/1.1-sink-state-carrier-ctl-events`; the gate passed on 17 Dec. Tagging and releasing wait for the
-maintainer. The tasks are tracked in `docs/PLAN.md` (Phase 10).
+Status: **released, pending the tag** (release PR `chore/release-1.1.0`, 17 Dec). The maintainer said
+"Proceed" on 17 Dec; the coordinating session tags `v1.1.0` on the merge commit and publishes the GitHub
+release with the tarball and checksum. The tasks are tracked in `docs/PLAN.md` (Phase 10).
 
 IceFin Player adopted 1.0.0 and found three gaps (icefin-player#283). It works around all three for now,
 so none of them blocks it. 1.1 closes them without breaking 1.0 consumers. This ships as 1.1.0. The
