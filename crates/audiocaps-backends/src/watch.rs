@@ -64,7 +64,13 @@ impl CtlEvents {
         };
         let mut cards: Vec<u32> = dir
             .flatten()
-            .filter_map(|e| e.file_name().to_str()?.strip_prefix("controlC")?.parse().ok())
+            .filter_map(|e| {
+                e.file_name()
+                    .to_str()?
+                    .strip_prefix("controlC")?
+                    .parse()
+                    .ok()
+            })
             .collect();
         cards.sort_unstable();
         cards
@@ -193,7 +199,9 @@ impl Sources {
             .flatten();
         let sinks = live
             && endpoints
-            && scope.directions.includes(&audiocaps_model::Direction::Playback)
+            && scope
+                .directions
+                .includes(&audiocaps_model::Direction::Playback)
             && (scope.layers.includes(&LayerKind::SinkChain)
                 || scope.layers.includes(&LayerKind::AlsaUserspace));
         let mut s = Self {
@@ -290,7 +298,12 @@ impl Sources {
                 self.ctls = Some(CtlEvents::open_all());
             }
         }
-        if self.ctls.as_ref().is_some_and(|c| c.iter().fold(false, |hit, c| c.drain() || hit)) {
+        // Drain every card, not just up to the first hit.
+        let mut ctl_hit = false;
+        for c in self.ctls.iter().flatten() {
+            ctl_hit |= c.drain();
+        }
+        if ctl_hit {
             causes.push(Cause::AlsaControl);
         }
         if want_servers && (self.pw.is_none() || self.pulse.is_none()) {

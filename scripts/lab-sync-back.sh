@@ -7,6 +7,8 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/lab.env"
+# The key is a machine value (VM Lab v1.4): lab.sh's default unless the environment sets it.
+: "${LAB_SSH_KEY:=$HOME/.ssh/id_ed25519.pub}"
 for p in "$@"; do
   case "$p" in
     Cargo.lock|schema|schema/*|tests/fixtures|tests/fixtures/*|crates) ;;

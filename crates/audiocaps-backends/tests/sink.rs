@@ -242,7 +242,10 @@ fn standby_fixture(jack: bool) -> std::path::PathBuf {
         for e in std::fs::read_dir(from).unwrap() {
             let e = e.unwrap();
             let t = to.join(e.file_name());
-            if e.file_type().unwrap().is_dir() {
+            let ft = e.file_type().unwrap();
+            if ft.is_symlink() {
+                std::os::unix::fs::symlink(std::fs::read_link(e.path()).unwrap(), t).unwrap();
+            } else if ft.is_dir() {
                 copy(&e.path(), &t);
             } else {
                 std::fs::copy(e.path(), t).unwrap();
@@ -297,7 +300,10 @@ fn standby_receiver_is_present_without_a_valid_eld() {
     let root = SystemRoot::fixture(&dir).unwrap();
     let s = probe_with(&root, &ProbeScope::everything(), &ProbeOptions::unbounded());
     let e = hdmi(&s);
-    assert!(e.sink.is_none(), "no sink record without a valid ELD (as in 1.0)");
+    assert!(
+        e.sink.is_none(),
+        "no sink record without a valid ELD (as in 1.0)"
+    );
     let p = e.sink_presence.as_ref().unwrap();
     assert!(p.standby());
     let layer = e
@@ -375,7 +381,7 @@ fn can_play_checks_the_passthrough_carrier() {
         })
         .expect("a path that passes DTS-HD through");
     let path = eff.access_path;
-    let ch = eff.caps.channels.as_ref().unwrap().known().unwrap().clone();
+    let ch = *eff.caps.channels.as_ref().unwrap().known().unwrap();
     let rate = match eff.caps.rates.as_ref().unwrap().known().unwrap() {
         RateSet::Discrete { rates_hz } => *rates_hz.iter().max().unwrap(),
         RateSet::Continuous { max_hz, .. } => *max_hz,

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.7.0",
+  "schema_version": "1.8.0",
   "generation": 1,
   "taken_at_ms": 1794600000000,
   "source": {
@@ -433,6 +433,34 @@
             "source": {
               "kind": "file",
               "path": "/sys/class/drm/card0-HDMI-A-1/edid"
+            },
+            "read_at_ms": 1794600000000
+          }
+        }
+      },
+      "sink_presence": {
+        "present": {
+          "state": "known",
+          "value": true,
+          "confidence": "measured",
+          "provenance": {
+            "layer": "sink_chain",
+            "source": {
+              "kind": "command",
+              "name": "alsa"
+            },
+            "read_at_ms": 1794600000000
+          }
+        },
+        "eld_valid": {
+          "state": "known",
+          "value": true,
+          "confidence": "measured",
+          "provenance": {
+            "layer": "sink_chain",
+            "source": {
+              "kind": "command",
+              "name": "alsa"
             },
             "read_at_ms": 1794600000000
           }

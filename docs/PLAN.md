@@ -84,8 +84,8 @@ Open items (not phase tasks):
 
 ## Phase 10 — Release 1.1: gaps from IceFin Player's adoption
 
-- [ ] **10.1** Plan: ABI 1 and schema stay compatible; tests and lab checks (`docs/RELEASE-1.1.md`)
-- [ ] **10.2** Sink present but not valid: `sink_presence` with the last descriptors
-- [ ] **10.3** `ac_can_play` checks the passthrough carrier's rate and channels
-- [ ] **10.4** The watch re-probes on ALSA control events (ELD, HDMI/DP jack)
+- [x] **10.1** Plan: ABI 1 and schema stay compatible; tests and lab checks (`docs/RELEASE-1.1.md`)
+- [x] **10.2** Sink present but not valid: `sink_presence` with the last descriptors
+- [x] **10.3** `ac_can_play` checks the passthrough carrier's rate and channels
+- [x] **10.4** The watch re-probes on ALSA control events (ELD, HDMI/DP jack)
 - [ ] **10.5** Gate: tests, goldens, the examples on the 1.1 library, the ALSA-only watch in the lab

@@ -1205,6 +1205,28 @@ impl Task<Results> for EnvTask<'_> {
     }
 }
 
+/// A sink that is present without a valid ELD (a receiver in standby) keeps the record the previous
+/// snapshot had for the same endpoint, as `sink_presence.last_sink`: the last descriptors read.
+pub(crate) fn carry_last_sink(snap: &mut Snapshot, previous: Option<&Snapshot>) {
+    let Some(prev) = previous else { return };
+    for e in &mut snap.endpoints {
+        let Some(p) = e.sink_presence.as_mut().filter(|p| p.standby()) else {
+            continue;
+        };
+        if e.sink.is_some() {
+            continue;
+        }
+        let Some(old) = prev.endpoints.iter().find(|o| o.id == e.id) else {
+            continue;
+        };
+        p.last_sink = old
+            .sink
+            .clone()
+            .map(Box::new)
+            .or_else(|| old.sink_presence.as_ref().and_then(|o| o.last_sink.clone()));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1246,26 +1268,3 @@ mod tests {
         assert!(!alsa_work(&wrong_layer, &f).any());
     }
 }
-
-/// A sink that is present without a valid ELD (a receiver in standby) keeps the record the previous
-/// snapshot had for the same endpoint, as `sink_presence.last_sink`: the last descriptors read.
-pub(crate) fn carry_last_sink(snap: &mut Snapshot, previous: Option<&Snapshot>) {
-    let Some(prev) = previous else { return };
-    for e in &mut snap.endpoints {
-        let Some(p) = e.sink_presence.as_mut().filter(|p| p.standby()) else {
-            continue;
-        };
-        if e.sink.is_some() {
-            continue;
-        }
-        let Some(old) = prev.endpoints.iter().find(|o| o.id == e.id) else {
-            continue;
-        };
-        p.last_sink = old
-            .sink
-            .clone()
-            .map(Box::new)
-            .or_else(|| old.sink_presence.as_ref().and_then(|o| o.last_sink.clone()));
-    }
-}
-

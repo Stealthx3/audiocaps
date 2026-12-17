@@ -284,10 +284,10 @@ impl Redact for Endpoint {
         self.name.redact(policy);
         self.correlation.redact(policy);
         self.sink.redact(policy);
-        if let Some(p) = &mut self.sink_presence {
-            if let Some(s) = p.last_sink.as_mut() {
-                s.redact(policy);
-            }
+        if let Some(p) = &mut self.sink_presence
+            && let Some(s) = p.last_sink.as_mut()
+        {
+            s.redact(policy);
         }
     }
 }

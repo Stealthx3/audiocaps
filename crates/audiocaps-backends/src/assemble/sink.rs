@@ -9,8 +9,8 @@
 use audiocaps_model::{
     AppliedQuirk, Availability, CapabilitySet, CecBus, Codec, CodecCapability, Confidence,
     CorrelationId, CorrelationKey, FieldGroup, HdmiLink, LayerCapabilities, LayerKind, QuirkEffect,
-    Range, RateSet, Sensitive, SensitiveKind, SinkIdentity, SinkPresence, SinkRecord, Source, Speaker,
-    UnknownReason, Value,
+    Range, RateSet, Sensitive, SensitiveKind, SinkIdentity, SinkPresence, SinkRecord, Source,
+    Speaker, UnknownReason, Value,
 };
 use audiocaps_parse::edid::{Edid, Latency, parse_edid};
 use audiocaps_parse::eld::{Eld, EldText, parse_eld, pnp_id};
@@ -192,7 +192,12 @@ impl Ctx<'_> {
     /// Whether a sink is attached to this PCM (its HDMI/DP jack control) and whether its ELD is
     /// valid (the ELD control non-empty, or the kernel's ELD text bound to this PCM). None when
     /// neither is known.
-    fn presence_for(&self, data: Option<&CardData>, card: u32, device: u32) -> Option<SinkPresence> {
+    fn presence_for(
+        &self,
+        data: Option<&CardData>,
+        card: u32,
+        device: u32,
+    ) -> Option<SinkPresence> {
         let controls: Vec<&crate::alsa::dump::ControlDump> = self
             .res
             .alsa
@@ -212,16 +217,26 @@ impl Ctx<'_> {
                 j.values.first().is_some_and(|v| *v != 0),
                 src(format!("snd_hctl_elem_read(hw:{card}, {})", j.name)),
             ),
-            None => Value::unknown(UnknownReason::NotExposed, Some("no HDMI/DP jack control for this PCM".into())),
+            None => Value::unknown(
+                UnknownReason::NotExposed,
+                Some("no HDMI/DP jack control for this PCM".into()),
+            ),
         };
         let eld_valid = match eld {
             Some(e) => Value::measured(
                 e.values.iter().any(|v| *v != 0),
-                src(format!("snd_hctl_elem_read(hw:{card}, ELD device {device})")),
+                src(format!(
+                    "snd_hctl_elem_read(hw:{card}, ELD device {device})"
+                )),
             ),
             None => match self.eld_for(data, card, device) {
-                Ok((EldSrc::Text(_), source)) => Value::measured(true, prov(LayerKind::SinkChain, source, self.now)),
-                _ => Value::unknown(UnknownReason::NotExposed, Some("no ELD control for this PCM".into())),
+                Ok((EldSrc::Text(_), source)) => {
+                    Value::measured(true, prov(LayerKind::SinkChain, source, self.now))
+                }
+                _ => Value::unknown(
+                    UnknownReason::NotExposed,
+                    Some("no ELD control for this PCM".into()),
+                ),
             },
         };
         (present.known().is_some() || eld_valid.known().is_some()).then_some(SinkPresence {

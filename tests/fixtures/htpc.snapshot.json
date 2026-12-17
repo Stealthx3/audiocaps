@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.7.0",
+  "schema_version": "1.8.0",
   "generation": 1,
   "taken_at_ms": 1794463994360,
   "source": {
@@ -1364,6 +1364,34 @@
           "confidence": "measured"
         }
       ],
+      "sink_presence": {
+        "present": {
+          "state": "known",
+          "value": false,
+          "confidence": "measured",
+          "provenance": {
+            "layer": "sink_chain",
+            "source": {
+              "kind": "command",
+              "name": "alsa"
+            },
+            "read_at_ms": 1794463994360
+          }
+        },
+        "eld_valid": {
+          "state": "known",
+          "value": false,
+          "confidence": "measured",
+          "provenance": {
+            "layer": "sink_chain",
+            "source": {
+              "kind": "command",
+              "name": "alsa"
+            },
+            "read_at_ms": 1794463994360
+          }
+        }
+      },
       "layers": [
         {
           "layer": "sink_chain",
@@ -1811,6 +1839,34 @@
           "confidence": "measured"
         }
       ],
+      "sink_presence": {
+        "present": {
+          "state": "known",
+          "value": false,
+          "confidence": "measured",
+          "provenance": {
+            "layer": "sink_chain",
+            "source": {
+              "kind": "command",
+              "name": "alsa"
+            },
+            "read_at_ms": 1794463994360
+          }
+        },
+        "eld_valid": {
+          "state": "known",
+          "value": false,
+          "confidence": "measured",
+          "provenance": {
+            "layer": "sink_chain",
+            "source": {
+              "kind": "command",
+              "name": "alsa"
+            },
+            "read_at_ms": 1794463994360
+          }
+        }
+      },
       "layers": [
         {
           "layer": "sink_chain",
@@ -2258,6 +2314,34 @@
           "confidence": "measured"
         }
       ],
+      "sink_presence": {
+        "present": {
+          "state": "known",
+          "value": false,
+          "confidence": "measured",
+          "provenance": {
+            "layer": "sink_chain",
+            "source": {
+              "kind": "command",
+              "name": "alsa"
+            },
+            "read_at_ms": 1794463994360
+          }
+        },
+        "eld_valid": {
+          "state": "known",
+          "value": false,
+          "confidence": "measured",
+          "provenance": {
+            "layer": "sink_chain",
+            "source": {
+              "kind": "command",
+              "name": "alsa"
+            },
+            "read_at_ms": 1794463994360
+          }
+        }
+      },
       "layers": [
         {
           "layer": "sink_chain",
@@ -2900,6 +2984,34 @@
             "source": {
               "kind": "file",
               "path": "/sys/class/drm/card1-HDMI-A-2/edid"
+            },
+            "read_at_ms": 1794463994360
+          }
+        }
+      },
+      "sink_presence": {
+        "present": {
+          "state": "known",
+          "value": true,
+          "confidence": "measured",
+          "provenance": {
+            "layer": "sink_chain",
+            "source": {
+              "kind": "command",
+              "name": "alsa"
+            },
+            "read_at_ms": 1794463994360
+          }
+        },
+        "eld_valid": {
+          "state": "known",
+          "value": true,
+          "confidence": "measured",
+          "provenance": {
+            "layer": "sink_chain",
+            "source": {
+              "kind": "command",
+              "name": "alsa"
             },
             "read_at_ms": 1794463994360
           }
