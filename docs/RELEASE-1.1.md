@@ -5,9 +5,9 @@ Status: **in progress** on `feat/1.1-sink-state-carrier-ctl-events`. Tagging and
 maintainer. The tasks are tracked in `docs/PLAN.md` (Phase 10).
 
 IceFin Player adopted 1.0.0 and found three gaps (icefin-player#283). It works around all three for now,
-so none of them blocks it. 1.1 closes them without breaking 1.0 consumers. The EDID video back-port from
-IceCaps (decision of 29 Nov) also ships as a 1.x release under the same compatibility rules. It is
-separate work and can land before or after this.
+so none of them blocks it. 1.1 closes them without breaking 1.0 consumers. This ships as 1.1.0. The
+EDID video back-port from IceCaps (decision of 29 Nov) becomes 1.2.0, under the same compatibility
+rules, unless it is ready before 1.1.0 is tagged (decision of 17 Dec).
 
 ## Compatibility rules
 
