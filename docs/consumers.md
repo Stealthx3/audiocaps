@@ -174,19 +174,24 @@ else
     /* show `why`: it names the layer that drops it, e.g. "limited by sink" */;
 ```
 
-Since 1.1, give the IEC 61937 carrier as `channels` and `rate_hz`, and the path must carry it too.
-Without them, the answer only says whether the codec passes through, as in 1.0. `bits` is ignored
-for compressed codecs.
+Since 1.1, a request can also ask whether the path carries the stream's IEC 61937 carrier: add
+`carrier` with its `channels` and `rate_hz`. Only `carrier` triggers this check. For a compressed codec,
+the top-level `channels`, `rate_hz` and `bits` describe the content (5.1 AC-3 is `"channels":6`), and
+they're ignored, as in 1.0.
 
-| Codec | Carrier to ask for |
+| Codec | `carrier` |
 | --- | --- |
-| `ac3`, `dts` | `"channels":2,"rate_hz":48000` |
-| `eac3` | `"channels":2,"rate_hz":192000` |
-| `true_hd`, `dts_hd` (MA) | `"channels":8,"rate_hz":192000` (HBR) |
+| `ac3`, `dts` | `{"channels":2,"rate_hz":48000}` |
+| `eac3` | `{"channels":2,"rate_hz":192000}` |
+| `true_hd`, `dts_hd` (MA) | `{"channels":8,"rate_hz":192000}` (HBR) |
 
 ```c
-ac_can_play(snap, id, "alsa_direct", "{\"codec\":\"true_hd\",\"channels\":8,\"rate_hz\":192000}", &why);
+ac_can_play(snap, id, "alsa_direct",
+            "{\"codec\":\"true_hd\",\"carrier\":{\"channels\":8,\"rate_hz\":192000}}", &why);
 ```
+
+A 1.0 library ignores `carrier` and answers only whether the codec passes through. Check
+`ac_schema_version()` (1.8.0 or later) if your app needs the carrier answer.
 
 ### A receiver in standby
 

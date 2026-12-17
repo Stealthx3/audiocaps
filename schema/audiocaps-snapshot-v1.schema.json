@@ -6960,6 +6960,42 @@
           ],
           "format": "uint32",
           "minimum": 0
+        },
+        "carrier": {
+          "description": "For a compressed codec: the IEC 61937 carrier the stream travels in, which the path must\nalso carry (schema 1.8.0). Only this field makes `can_play` check the carrier; the top-level\n`channels`, `rate_hz` and `bits` describe the content and are ignored for compressed codecs,\nas in 1.0.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Carrier"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "Carrier": {
+      "description": "An IEC 61937 carrier: AC-3 and DTS 2 channels at 48 kHz, E-AC-3 2 channels at 192 kHz, TrueHD\nand DTS-HD MA 8 channels at 192 kHz (HBR).",
+      "type": "object",
+      "properties": {
+        "channels": {
+          "description": "Channels of the carrier.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "rate_hz": {
+          "description": "Sample rate of the carrier in Hz.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
         }
       }
     },

@@ -68,16 +68,20 @@ pub fn can_play(
                 return Answer::Unknown("passthrough formats for this path aren't known".into());
             }
         }
-        // The codec is listed. Channels and rate, when the app gives them, are the IEC 61937
-        // carrier (E-AC-3: 2 channels at 192 kHz; TrueHD and DTS-HD MA: 8 channels at 192 kHz),
-        // which the path must carry like LPCM. Without them the answer is as in 1.0.
-        if format.channels.is_none() && format.rate_hz.is_none() {
+        // The codec is listed. The top-level channels, rate and bits describe the content and
+        // are ignored, as in 1.0. Only an explicit `carrier` asks whether the path also carries
+        // the IEC 61937 frames (E-AC-3: 2 channels at 192 kHz; TrueHD, DTS-HD MA: 8 at 192 kHz).
+        if format.carrier.is_none() {
             return Answer::Yes;
         }
     }
     let carrier = if passthrough { " carrier" } else { "" };
+    let (channels, rate_hz, bits) = match (passthrough, format.carrier) {
+        (true, Some(c)) => (c.channels, c.rate_hz, None),
+        _ => (format.channels, format.rate_hz, format.bits),
+    };
     let mut missing = vec![];
-    if let Some(ch) = format.channels {
+    if let Some(ch) = channels {
         match eff.caps.channels.as_ref().and_then(|v| v.known()) {
             Some(r) if u32::from(ch) > r.max || u32::from(ch) < r.min => {
                 return Answer::No(format!(
@@ -94,7 +98,7 @@ pub fn can_play(
             None => missing.push("channels"),
         }
     }
-    if let Some(rate) = format.rate_hz {
+    if let Some(rate) = rate_hz {
         match eff.caps.rates.as_ref().and_then(|v| v.known()) {
             Some(RateSet::Discrete { rates_hz }) if !rates_hz.contains(&rate) => {
                 return Answer::No(format!(
@@ -114,8 +118,7 @@ pub fn can_play(
             None => missing.push("rates"),
         }
     }
-    // A compressed stream travels as 16-bit IEC 61937 frames: the app's bit depth doesn't apply.
-    if let Some(bits) = format.bits.filter(|_| !passthrough) {
+    if let Some(bits) = bits {
         match eff.caps.sample_formats.as_ref().and_then(|v| v.known()) {
             Some(f) => {
                 let max = f.iter().filter_map(format_bits).max().unwrap_or(0);

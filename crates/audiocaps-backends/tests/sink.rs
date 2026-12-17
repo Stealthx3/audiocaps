@@ -363,13 +363,9 @@ fn unplugged_sink_is_not_present() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-#[test]
-fn can_play_checks_the_passthrough_carrier() {
-    use audiocaps_model::{AppRequest, RateSet};
-    use audiocaps_rules::query::{Answer, can_play};
-    let s = snap(ProbeOptions::unbounded());
-    let e = hdmi(&s);
-    let eff = e
+/// The HDMI endpoint's first effective set that passes DTS-HD through, and its path.
+fn dts_hd_path(s: &Snapshot) -> audiocaps_model::AccessPath {
+    hdmi(s)
         .effective
         .iter()
         .find(|x| {
@@ -379,53 +375,125 @@ fn can_play_checks_the_passthrough_carrier() {
                 .and_then(|v| v.known())
                 .is_some_and(|l| l.iter().any(|c| c.codec == Codec::DtsHd))
         })
-        .expect("a path that passes DTS-HD through");
-    let path = eff.access_path;
-    let ch = *eff.caps.channels.as_ref().unwrap().known().unwrap();
+        .expect("a path that passes DTS-HD through")
+        .access_path
+}
+
+fn content(codec: Codec, channels: u8, rate_hz: u32) -> audiocaps_model::AppRequest {
+    audiocaps_model::AppRequest {
+        codec: Some(codec),
+        channels: Some(channels),
+        rate_hz: Some(rate_hz),
+        bits: Some(24),
+        ..Default::default()
+    }
+}
+
+fn carried(codec: Codec, channels: u8, rate_hz: u32) -> audiocaps_model::AppRequest {
+    audiocaps_model::AppRequest {
+        codec: Some(codec),
+        carrier: Some(audiocaps_model::Carrier {
+            channels: Some(channels),
+            rate_hz: Some(rate_hz),
+        }),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn can_play_checks_the_passthrough_carrier_only_when_asked() {
+    use audiocaps_model::RateSet;
+    use audiocaps_rules::query::{Answer, can_play};
+    let s = snap(ProbeOptions::unbounded());
+    let path = dts_hd_path(&s);
+    let eff = hdmi(&s)
+        .effective
+        .iter()
+        .find(|x| x.access_path == path)
+        .unwrap();
+    let max = u8::try_from(eff.caps.channels.as_ref().unwrap().known().unwrap().max).unwrap();
     let rate = match eff.caps.rates.as_ref().unwrap().known().unwrap() {
         RateSet::Discrete { rates_hz } => *rates_hz.iter().max().unwrap(),
         RateSet::Continuous { max_hz, .. } => *max_hz,
     };
-    let ask = |codec: Codec, channels: Option<u8>, rate_hz: Option<u32>, bits: Option<u8>| {
-        can_play(
-            &s,
-            &e.id,
-            path,
-            &AppRequest {
-                codec: Some(codec),
-                channels,
-                rate_hz,
-                bits,
-                ..AppRequest::default()
-            },
-        )
-    };
-    // Without a carrier: as in 1.0.
-    assert_eq!(ask(Codec::DtsHd, None, None, None), Answer::Yes);
-    // The carrier fits.
-    assert_eq!(
-        ask(Codec::DtsHd, Some(ch.max as u8), Some(rate), Some(24)),
-        Answer::Yes,
-        "bits don't apply to a compressed stream"
-    );
-    // Too many channels, or a rate the path lacks: no, and the reason names the carrier.
+    let id = hdmi(&s).id.clone();
+    let ask = |req| can_play(&s, &id, path, &req);
+    // A 1.0 call: the content's layout is ignored for a compressed codec, however wide.
+    assert_eq!(ask(content(Codec::DtsHd, max + 1, 12_345)), Answer::Yes);
+    // The carrier is checked only when given.
+    assert_eq!(ask(carried(Codec::DtsHd, max, rate)), Answer::Yes);
     for a in [
-        ask(Codec::DtsHd, Some(ch.max as u8 + 1), Some(rate), None),
-        ask(Codec::DtsHd, Some(2), Some(12_345), None),
+        ask(carried(Codec::DtsHd, max + 1, rate)),
+        ask(carried(Codec::DtsHd, 2, 12_345)),
     ] {
         match a {
             Answer::No(r) => assert!(r.contains("carrier"), "{r}"),
             other => panic!("{other:?}"),
         }
     }
-    // A codec the path doesn't list is still no, whatever the carrier.
+    // A codec the path doesn't list is still no.
     assert!(matches!(
-        ask(Codec::TrueHd, Some(8), Some(rate), None),
+        ask(carried(Codec::TrueHd, 8, rate)),
         Answer::No(_)
     ));
     // LPCM answers and reasons are unchanged.
-    match ask(Codec::Lpcm, Some(ch.max as u8 + 1), None, None) {
+    match ask(content(Codec::Lpcm, max + 1, rate)) {
         Answer::No(r) => assert!(!r.contains("carrier"), "{r}"),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The review case: on a 2-channel 48 kHz path (S/PDIF-like) that lists AC-3 and E-AC-3, 1.0-style
+/// calls with the content's 5.1 and 7.1 layouts still answer yes; E-AC-3 with its 2 x 192 kHz
+/// carrier answers no, and AC-3 with its 2 x 48 kHz carrier yes.
+#[test]
+fn can_play_on_a_two_channel_path_keeps_1_0_answers() {
+    use audiocaps_model::{CodecCapability, Range, RateSet, Value};
+    use audiocaps_rules::query::{Answer, can_play};
+    let mut s = snap(ProbeOptions::unbounded());
+    let path = dts_hd_path(&s);
+    let e = s
+        .endpoints
+        .iter_mut()
+        .find(|e| e.id.0 == "alsa:card0/pcm3p")
+        .unwrap();
+    let id = e.id.clone();
+    let eff = e
+        .effective
+        .iter_mut()
+        .find(|x| x.access_path == path)
+        .unwrap();
+    let Some(Value::Known { provenance, .. }) = eff.caps.channels.clone() else {
+        panic!("channels known")
+    };
+    let cap = |codec, max_channels| CodecCapability {
+        codec,
+        max_channels: Some(max_channels),
+        rates_hz: vec![48_000],
+        bit_depths: vec![],
+        max_bitrate_kbps: None,
+        flags: vec![],
+    };
+    eff.caps.channels = Some(Value::measured(
+        Range { min: 2, max: 2 },
+        provenance.clone(),
+    ));
+    eff.caps.rates = Some(Value::measured(
+        RateSet::Discrete {
+            rates_hz: vec![44_100, 48_000],
+        },
+        provenance.clone(),
+    ));
+    eff.caps.passthrough = Some(Value::measured(
+        vec![cap(Codec::Ac3, 6), cap(Codec::Eac3, 8)],
+        provenance,
+    ));
+    let ask = |req| can_play(&s, &id, path, &req);
+    assert_eq!(ask(content(Codec::Ac3, 6, 48_000)), Answer::Yes);
+    assert_eq!(ask(content(Codec::Eac3, 8, 48_000)), Answer::Yes);
+    assert_eq!(ask(carried(Codec::Ac3, 2, 48_000)), Answer::Yes);
+    match ask(carried(Codec::Eac3, 2, 192_000)) {
+        Answer::No(r) => assert!(r.contains("192000 Hz carrier"), "{r}"),
         other => panic!("{other:?}"),
     }
 }
