@@ -233,3 +233,193 @@ fn production_rig_identified() {
     );
     assert!(sads.iter().all(|c| !c.flags.contains(&CodecFlag::Atmos)));
 }
+
+/// The eARC fixture copied to a temporary folder with the ELD control zeroed (a receiver in
+/// standby) and the HDMI/DP jack control set to `jack`.
+fn standby_fixture(jack: bool) -> std::path::PathBuf {
+    fn copy(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for e in std::fs::read_dir(from).unwrap() {
+            let e = e.unwrap();
+            let t = to.join(e.file_name());
+            if e.file_type().unwrap().is_dir() {
+                copy(&e.path(), &t);
+            } else {
+                std::fs::copy(e.path(), t).unwrap();
+            }
+        }
+    }
+    let src =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/synthetic-hdmi-earc-cec");
+    let dir = std::env::temp_dir().join(format!(
+        "audiocaps-standby-{}-{jack}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    copy(&src, &dir);
+    let file = dir.join("commands/alsa.json");
+    let mut j: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    for c in j["cards"][0]["controls"].as_array_mut().unwrap() {
+        match c["name"].as_str() {
+            Some("ELD") => {
+                let n = c["values"].as_array().unwrap().len();
+                c["values"] = serde_json::json!(vec![0; n]);
+            }
+            Some("HDMI/DP,pcm=3 Jack") => c["values"] = serde_json::json!([u8::from(jack)]),
+            _ => {}
+        }
+    }
+    std::fs::write(&file, serde_json::to_string(&j).unwrap()).unwrap();
+    dir
+}
+
+fn hdmi(s: &Snapshot) -> &audiocaps_model::Endpoint {
+    s.endpoints
+        .iter()
+        .find(|e| e.id.0 == "alsa:card0/pcm3p")
+        .unwrap()
+}
+
+#[test]
+fn connected_sink_is_present_and_valid() {
+    let s = snap(ProbeOptions::unbounded());
+    let p = hdmi(&s).sink_presence.as_ref().expect("sink_presence");
+    assert_eq!(p.present.known(), Some(&true));
+    assert_eq!(p.eld_valid.known(), Some(&true));
+    assert!(!p.standby() && p.last_sink.is_none());
+}
+
+#[test]
+fn standby_receiver_is_present_without_a_valid_eld() {
+    let dir = standby_fixture(true);
+    let root = SystemRoot::fixture(&dir).unwrap();
+    let s = probe_with(&root, &ProbeScope::everything(), &ProbeOptions::unbounded());
+    let e = hdmi(&s);
+    assert!(e.sink.is_none(), "no sink record without a valid ELD (as in 1.0)");
+    let p = e.sink_presence.as_ref().unwrap();
+    assert!(p.standby());
+    let layer = e
+        .layers
+        .iter()
+        .find(|l| l.layer == LayerKind::SinkChain)
+        .unwrap();
+    let text = serde_json::to_string(&layer.availability).unwrap();
+    assert!(text.contains("standby"), "{text}");
+    // Probing over a snapshot that had the sink keeps its record as the last one read.
+    let before = snap(ProbeOptions::unbounded());
+    let after = audiocaps_backends::probe_after(
+        &root,
+        &ProbeScope::everything(),
+        &ProbeOptions::unbounded(),
+        &before,
+    );
+    let last = hdmi(&after)
+        .sink_presence
+        .as_ref()
+        .and_then(|p| p.last_sink.as_deref())
+        .expect("last_sink");
+    assert_eq!(Some(last), hdmi(&before).sink.as_ref());
+    // And once more: the last record is kept while the sink stays in standby.
+    let again = audiocaps_backends::probe_after(
+        &root,
+        &ProbeScope::everything(),
+        &ProbeOptions::unbounded(),
+        &after,
+    );
+    assert!(
+        hdmi(&again)
+            .sink_presence
+            .as_ref()
+            .unwrap()
+            .last_sink
+            .is_some()
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn unplugged_sink_is_not_present() {
+    let dir = standby_fixture(false);
+    let root = SystemRoot::fixture(&dir).unwrap();
+    let before = snap(ProbeOptions::unbounded());
+    let s = audiocaps_backends::probe_after(
+        &root,
+        &ProbeScope::everything(),
+        &ProbeOptions::unbounded(),
+        &before,
+    );
+    let p = hdmi(&s).sink_presence.as_ref().unwrap();
+    assert_eq!(p.present.known(), Some(&false));
+    assert_eq!(p.eld_valid.known(), Some(&false));
+    assert!(p.last_sink.is_none(), "an unplugged sink keeps no record");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn can_play_checks_the_passthrough_carrier() {
+    use audiocaps_model::{AppRequest, RateSet};
+    use audiocaps_rules::query::{Answer, can_play};
+    let s = snap(ProbeOptions::unbounded());
+    let e = hdmi(&s);
+    let eff = e
+        .effective
+        .iter()
+        .find(|x| {
+            x.caps
+                .passthrough
+                .as_ref()
+                .and_then(|v| v.known())
+                .is_some_and(|l| l.iter().any(|c| c.codec == Codec::DtsHd))
+        })
+        .expect("a path that passes DTS-HD through");
+    let path = eff.access_path;
+    let ch = eff.caps.channels.as_ref().unwrap().known().unwrap().clone();
+    let rate = match eff.caps.rates.as_ref().unwrap().known().unwrap() {
+        RateSet::Discrete { rates_hz } => *rates_hz.iter().max().unwrap(),
+        RateSet::Continuous { max_hz, .. } => *max_hz,
+    };
+    let ask = |codec: Codec, channels: Option<u8>, rate_hz: Option<u32>, bits: Option<u8>| {
+        can_play(
+            &s,
+            &e.id,
+            path,
+            &AppRequest {
+                codec: Some(codec),
+                channels,
+                rate_hz,
+                bits,
+                ..AppRequest::default()
+            },
+        )
+    };
+    // Without a carrier: as in 1.0.
+    assert_eq!(ask(Codec::DtsHd, None, None, None), Answer::Yes);
+    // The carrier fits.
+    assert_eq!(
+        ask(Codec::DtsHd, Some(ch.max as u8), Some(rate), Some(24)),
+        Answer::Yes,
+        "bits don't apply to a compressed stream"
+    );
+    // Too many channels, or a rate the path lacks: no, and the reason names the carrier.
+    for a in [
+        ask(Codec::DtsHd, Some(ch.max as u8 + 1), Some(rate), None),
+        ask(Codec::DtsHd, Some(2), Some(12_345), None),
+    ] {
+        match a {
+            Answer::No(r) => assert!(r.contains("carrier"), "{r}"),
+            other => panic!("{other:?}"),
+        }
+    }
+    // A codec the path doesn't list is still no, whatever the carrier.
+    assert!(matches!(
+        ask(Codec::TrueHd, Some(8), Some(rate), None),
+        Answer::No(_)
+    ));
+    // LPCM answers and reasons are unchanged.
+    match ask(Codec::Lpcm, Some(ch.max as u8 + 1), None, None) {
+        Answer::No(r) => assert!(!r.contains("carrier"), "{r}"),
+        other => panic!("{other:?}"),
+    }
+}

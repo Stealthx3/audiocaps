@@ -100,8 +100,10 @@ Every field below is optional, and unknown fields are rejected.
 ac_watch *w = ac_watch_new(ctx, scope_json, options_json, mode, on_update, user);
 ```
 
-The first delivery is the initial snapshot. After that, every kernel hotplug (`/dev/snd`) and
-every PipeWire or PulseAudio change in the watched scope delivers a new snapshot and a diff. A
+The first delivery is the initial snapshot. After that, every kernel hotplug (`/dev/snd`), every
+PipeWire or PulseAudio change, and (since 1.1) every change to a sink's ELD or HDMI/DP jack control
+in the watched scope delivers a new snapshot and a diff. The last one covers a receiver waking up or
+going to standby, which under plain ALSA shows up only as an ALSA control event. A
 Bluetooth device shows up when the sound server creates its node; BlueZ itself isn't watched.
 Each update carries `added`, `removed` and
 `changed` endpoint ids, and the old and new generation. Only the watched scope is re-probed.
@@ -171,6 +173,34 @@ if (ac_can_play(snap, id, "pipe_wire", "{\"codec\":\"true_hd\"}", &why) == AC_YE
 else
     /* show `why`: it names the layer that drops it, e.g. "limited by sink" */;
 ```
+
+Since 1.1, give the IEC 61937 carrier as `channels` and `rate_hz`, and the path must carry it too.
+Without them, the answer only says whether the codec passes through, as in 1.0. `bits` is ignored
+for compressed codecs.
+
+| Codec | Carrier to ask for |
+| --- | --- |
+| `ac3`, `dts` | `"channels":2,"rate_hz":48000` |
+| `eac3` | `"channels":2,"rate_hz":192000` |
+| `true_hd`, `dts_hd` (MA) | `"channels":8,"rate_hz":192000` (HBR) |
+
+```c
+ac_can_play(snap, id, "alsa_direct", "{\"codec\":\"true_hd\",\"channels\":8,\"rate_hz\":192000}", &why);
+```
+
+### A receiver in standby
+
+When a receiver is in standby, the monitor is still present but its ELD isn't valid. `sink` is then
+empty, exactly as for an unplugged cable. Since 1.1, HDMI/DP endpoints also carry `sink_presence`
+(with the `sink` field group in scope):
+
+- `present`: the hot-plug detect state, from the kernel's `HDMI/DP,pcm=N Jack` control;
+- `eld_valid`: whether the ELD can be read;
+- `last_sink`: while the sink is present without a valid ELD, its record from the previous snapshot
+  of a context or watch. That is the last descriptors read, and their provenance keeps the read time.
+
+`present: true, eld_valid: false` means standby, or still negotiating. Keep the user's passthrough
+settings and wait for the watch update that follows the receiver waking up.
 
 Findings (`ac_snapshot_findings_json`) explain the gaps in user-facing terms, with a fix hint for
 the user's distribution. For example: the receiver supports TrueHD but the TV doesn't forward it

@@ -87,6 +87,11 @@ pub struct Endpoint {
     /// The connected sink, for HDMI/DP and similar links.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sink: Option<SinkRecord>,
+    /// Whether a sink is attached and whether its ELD is valid, for HDMI/DP playback when the sink
+    /// field group is in scope (schema 1.8.0). A receiver in standby is `present` without a valid
+    /// ELD: `sink` is then empty, as for an unplugged cable, and this tells the two apart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sink_presence: Option<SinkPresence>,
     /// Active probe result, when the application asked for one on this endpoint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_probe: Option<Value<crate::detail::ActiveProbe>>,
@@ -201,6 +206,29 @@ pub struct SinkRecord {
     pub quirks: Vec<crate::detail::AppliedQuirk>,
 }
 
+/// Whether a sink is attached to an HDMI/DP output, and whether its ELD is valid.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SinkPresence {
+    /// A monitor or receiver is attached (hot-plug detect): the kernel's `HDMI/DP,pcm=N Jack`
+    /// control.
+    pub present: Value<bool>,
+    /// The sink's ELD is valid: the ALSA `ELD` control is non-empty, or the kernel's ELD text says
+    /// so. A present sink without a valid ELD is in standby or still negotiating.
+    pub eld_valid: Value<bool>,
+    /// While the sink is present without a valid ELD: its record from the previous snapshot of the
+    /// same endpoint (the watch's or the runtime's), as last read. Its provenance keeps the time of
+    /// that read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_sink: Option<Box<SinkRecord>>,
+}
+
+impl SinkPresence {
+    /// A sink is attached but its ELD isn't valid (standby, or still negotiating).
+    pub fn standby(&self) -> bool {
+        self.present.known() == Some(&true) && self.eld_valid.known() == Some(&false)
+    }
+}
+
 /// Identity of a sink.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SinkIdentity {
@@ -256,6 +284,11 @@ impl Redact for Endpoint {
         self.name.redact(policy);
         self.correlation.redact(policy);
         self.sink.redact(policy);
+        if let Some(p) = &mut self.sink_presence {
+            if let Some(s) = p.last_sink.as_mut() {
+                s.redact(policy);
+            }
+        }
     }
 }
 

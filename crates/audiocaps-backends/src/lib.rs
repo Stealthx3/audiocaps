@@ -30,6 +30,6 @@ pub mod servers;
 mod sysfs;
 pub mod watch;
 
-pub use probe::{probe, probe_with};
+pub use probe::{probe, probe_after, probe_with};
 pub use root::SystemRoot;
 pub use runtime::{Backend, ProbeOptions, Runtime};

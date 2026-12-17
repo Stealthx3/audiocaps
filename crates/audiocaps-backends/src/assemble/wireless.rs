@@ -179,6 +179,7 @@ impl Ctx<'_> {
                     vec![]
                 },
                 sink: None,
+                sink_presence: None,
                 active_probe: None,
                 midi: None,
                 layers,

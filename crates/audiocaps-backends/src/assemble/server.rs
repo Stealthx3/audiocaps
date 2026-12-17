@@ -687,6 +687,7 @@ impl Ctx<'_> {
                 }),
                 correlation,
                 sink: None,
+                sink_presence: None,
                 active_probe: None,
                 midi: None,
                 layers,

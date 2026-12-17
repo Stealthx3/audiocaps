@@ -500,6 +500,7 @@ impl Ctx<'_> {
             correlation.push(k);
         }
         let sink = sink_view.as_mut().and_then(|v| v.record.take());
+        let sink_presence = sink_view.as_mut().and_then(|v| v.presence.take());
         let mut sink_layer = sink_view.map(|v| v.layer);
 
         let mut layers = vec![];
@@ -545,6 +546,7 @@ impl Ctx<'_> {
             }),
             correlation,
             sink,
+            sink_presence,
             active_probe: None,
             midi: None,
             layers,
@@ -1108,6 +1110,7 @@ impl Ctx<'_> {
             }),
             correlation,
             sink: None,
+            sink_presence: None,
             active_probe: None,
             midi: identity.then(|| MidiPort {
                 kind: MidiKind::Raw,
@@ -1188,6 +1191,7 @@ impl Ctx<'_> {
                 vec![]
             },
             sink: None,
+            sink_presence: None,
             active_probe: None,
             midi: identity.then(|| MidiPort {
                 kind: MidiKind::Sequencer,
