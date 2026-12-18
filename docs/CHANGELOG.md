@@ -8,6 +8,10 @@ within v1).
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-18
+
+A fix for IceFin Player, within C ABI 1 and snapshot schema 1.8.0. Nothing else changes.
+
 ### Fixed
 - `sink_presence` for a sink in standby behind an HDA HDMI codec. The kernel turns the `HDMI/DP,pcm=N Jack`
   control off in standby while the ELD text still says `monitor_present 1`, so 1.1.0 read the sink as unplugged
