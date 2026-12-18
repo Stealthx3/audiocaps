@@ -8,6 +8,14 @@ within v1).
 
 ## [Unreleased]
 
+### Fixed
+- `can_play` with a `carrier` (opt-in since 1.1.0) checked the IEC 61937 carrier against the path's LPCM caps, which
+  are cut to the sink's LPCM block. A TV with 2-channel 48 kHz LPCM that also lists E-AC-3 or TrueHD up to 192 kHz
+  got "192000 Hz carrier" or "8 channels carrier" refusals, though it takes those streams (IceFin Player's lab: 12
+  public sinks bitstreamed with 1.0). The carrier is now checked against what the kernel's HDMI constraint allows
+  for the stream: the union over all of the sink's audio blocks plus basic audio, together with the rest of the
+  path. LPCM answers, and calls without a `carrier`, are unchanged.
+
 ## [1.1.1] - 2026-12-18
 
 A fix for IceFin Player, within C ABI 1 and snapshot schema 1.8.0. Nothing else changes.
