@@ -10,7 +10,7 @@
   },
   "standards": {
     "PHONE-ALERTS-STANDARD": "v1",
-    "PII-REDACTION-STANDARD": "v1",
+    "PII-REDACTION-STANDARD": "v1.1",
     "POST-MORTEM-STANDARD": "v1",
     "PROGRESS-BAR-STANDARD": "v1.1",
     "REPO-STRUCTURE-STANDARD": "v1.1",
