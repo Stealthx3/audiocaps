@@ -8,6 +8,13 @@ within v1).
 
 ## [Unreleased]
 
+### Fixed
+- `sink_presence` for a sink in standby behind an HDA HDMI codec. The kernel turns the `HDMI/DP,pcm=N Jack`
+  control off in standby while the ELD text still says `monitor_present 1`, so 1.1.0 read the sink as unplugged
+  and never filled `last_sink`. When the jack reads off, presence now comes from the ELD text for that PCM
+  (bound through its converter, or by pin order when no stream is open), and `eld_valid` follows the text when
+  there is no ELD control. Found by IceFin Player in the lab.
+
 ## [1.1.0] - 2026-12-17
 
 Fixes the three gaps IceFin Player found adopting 1.0 (icefin-player#283). Additive within C ABI 1

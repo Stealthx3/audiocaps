@@ -236,22 +236,23 @@ fn production_rig_identified() {
 
 /// The eARC fixture copied to a temporary folder with the ELD control zeroed (a receiver in
 /// standby) and the HDMI/DP jack control set to `jack`.
-fn standby_fixture(jack: bool) -> std::path::PathBuf {
-    fn copy(from: &Path, to: &Path) {
-        std::fs::create_dir_all(to).unwrap();
-        for e in std::fs::read_dir(from).unwrap() {
-            let e = e.unwrap();
-            let t = to.join(e.file_name());
-            let ft = e.file_type().unwrap();
-            if ft.is_symlink() {
-                std::os::unix::fs::symlink(std::fs::read_link(e.path()).unwrap(), t).unwrap();
-            } else if ft.is_dir() {
-                copy(&e.path(), &t);
-            } else {
-                std::fs::copy(e.path(), t).unwrap();
-            }
+fn copy(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap() {
+        let e = e.unwrap();
+        let t = to.join(e.file_name());
+        let ft = e.file_type().unwrap();
+        if ft.is_symlink() {
+            std::os::unix::fs::symlink(std::fs::read_link(e.path()).unwrap(), t).unwrap();
+        } else if ft.is_dir() {
+            copy(&e.path(), &t);
+        } else {
+            std::fs::copy(e.path(), t).unwrap();
         }
     }
+}
+
+fn standby_fixture(jack: bool) -> std::path::PathBuf {
     let src =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/synthetic-hdmi-earc-cec");
     let dir = std::env::temp_dir().join(format!(
@@ -495,5 +496,108 @@ fn can_play_on_a_two_channel_path_keeps_1_0_answers() {
     match ask(carried(Codec::Eac3, 2, 192_000)) {
         Answer::No(r) => assert!(r.contains("192000 Hz carrier"), "{r}"),
         other => panic!("{other:?}"),
+    }
+}
+
+/// The production rig capture (HDA HDMI codec) put in the shape the kernel gives a sink in
+/// standby: the `HDMI/DP,pcm=9 Jack` control off and the ELD control empty, while the ELD text
+/// still says `monitor_present 1` with `eld_valid 0`. With `stream` false the converter's
+/// `Device:` line is gone too (no stream open), so the text is bound to the PCM by pin order.
+fn hda_standby_fixture(stream: bool) -> std::path::PathBuf {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/htpc");
+    let dir = std::env::temp_dir().join(format!(
+        "audiocaps-hda-standby-{}-{stream}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    copy(&src, &dir);
+    let file = dir.join("commands/alsa.json");
+    let mut j: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    for card in j["cards"].as_array_mut().unwrap() {
+        for c in card["controls"].as_array_mut().unwrap() {
+            match (c["name"].as_str(), c["device"].as_u64()) {
+                (Some("ELD"), Some(9)) => {
+                    let n = c["values"].as_array().unwrap().len();
+                    c["values"] = serde_json::json!(vec![0; n]);
+                }
+                (Some("HDMI/DP,pcm=9 Jack"), _) => c["values"] = serde_json::json!([0]),
+                _ => {}
+            }
+        }
+    }
+    std::fs::write(&file, serde_json::to_string(&j).unwrap()).unwrap();
+    let card = dir.join("root/proc/asound/card1");
+    let eld = card.join("eld#0.3");
+    let text = std::fs::read_to_string(&eld).unwrap();
+    assert!(text.contains("eld_valid\t\t1"));
+    std::fs::write(&eld, text.replace("eld_valid\t\t1", "eld_valid\t\t0")).unwrap();
+    if !stream {
+        let codec = card.join("codec#0");
+        let text = std::fs::read_to_string(&codec).unwrap();
+        let text: String = text
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("Device: name=\"HDMI 3\""))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        std::fs::write(&codec, text).unwrap();
+    }
+    dir
+}
+
+/// 1.1.1: the HDA HDMI codec turns the jack control off while a sink is in standby, but the ELD
+/// text still says `monitor_present 1`. That reads as present (standby), not as unplugged, so
+/// `last_sink` is kept.
+#[test]
+fn hda_standby_reads_present_from_the_eld_text() {
+    let rig = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/htpc");
+    let before = probe_with(
+        &SystemRoot::fixture(&rig).unwrap(),
+        &ProbeScope::everything(),
+        &ProbeOptions::unbounded(),
+    );
+    let pcm9 = |s: &Snapshot| {
+        s.endpoints
+            .iter()
+            .find(|e| e.id.0 == "alsa:card1/pcm9p")
+            .cloned()
+            .unwrap()
+    };
+    assert!(
+        pcm9(&before).sink.is_some(),
+        "the rig's sink is read while it's on"
+    );
+    for stream in [true, false] {
+        let dir = hda_standby_fixture(stream);
+        let root = SystemRoot::fixture(&dir).unwrap();
+        let after = audiocaps_backends::probe_after(
+            &root,
+            &ProbeScope::everything(),
+            &ProbeOptions::unbounded(),
+            &before,
+        );
+        let e = pcm9(&after);
+        let p = e.sink_presence.as_ref().expect("sink_presence");
+        assert_eq!(p.present.known(), Some(&true), "stream={stream}");
+        assert_eq!(p.eld_valid.known(), Some(&false), "stream={stream}");
+        assert!(p.standby(), "stream={stream}");
+        let src = serde_json::to_string(&p.present).unwrap();
+        assert!(
+            src.contains("eld#0.3"),
+            "present comes from the ELD text: {src}"
+        );
+        assert_eq!(
+            p.last_sink.as_deref(),
+            pcm9(&before).sink.as_ref(),
+            "stream={stream}"
+        );
+        // The other HDMI PCMs stay unplugged: their jacks are off and their texts say so.
+        for id in ["alsa:card1/pcm3p", "alsa:card1/pcm7p", "alsa:card1/pcm8p"] {
+            let e = after.endpoints.iter().find(|e| e.id.0 == id).unwrap();
+            let p = e.sink_presence.as_ref().unwrap();
+            assert_eq!(p.present.known(), Some(&false), "{id} stream={stream}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 }
