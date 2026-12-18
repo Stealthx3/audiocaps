@@ -75,6 +75,23 @@ pub fn can_play(
             return Answer::Yes;
         }
     }
+    // A carrier is checked against what the path carries for IEC 61937 frames: the sink's union
+    // over all its audio blocks, not its LPCM block (see `paths::carrier_set`).
+    let carrier_set;
+    let eff = if passthrough && format.carrier.is_some() {
+        carrier_set = crate::paths::carrier_set(e, path, s);
+        &carrier_set
+    } else {
+        eff
+    };
+    let limited = |field: audiocaps_model::FieldGroup| {
+        eff.limited_by
+            .iter()
+            .filter(|l| l.field == field)
+            .map(|l| wire_name(&l.layer))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
     let carrier = if passthrough { " carrier" } else { "" };
     let (channels, rate_hz, bits) = match (passthrough, format.carrier) {
         (true, Some(c)) => (c.channels, c.rate_hz, None),

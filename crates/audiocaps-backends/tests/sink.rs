@@ -407,11 +407,8 @@ fn can_play_checks_the_passthrough_carrier_only_when_asked() {
     use audiocaps_rules::query::{Answer, can_play};
     let s = snap(ProbeOptions::unbounded());
     let path = dts_hd_path(&s);
-    let eff = hdmi(&s)
-        .effective
-        .iter()
-        .find(|x| x.access_path == path)
-        .unwrap();
+    // The carrier's bounds: the path's set for IEC 61937 frames.
+    let eff = audiocaps_rules::paths::carrier_set(hdmi(&s), path, &s);
     let max = u8::try_from(eff.caps.channels.as_ref().unwrap().known().unwrap().max).unwrap();
     let rate = match eff.caps.rates.as_ref().unwrap().known().unwrap() {
         RateSet::Discrete { rates_hz } => *rates_hz.iter().max().unwrap(),
@@ -444,9 +441,10 @@ fn can_play_checks_the_passthrough_carrier_only_when_asked() {
     }
 }
 
-/// The review case: on a 2-channel 48 kHz path (S/PDIF-like) that lists AC-3 and E-AC-3, 1.0-style
-/// calls with the content's 5.1 and 7.1 layouts still answer yes; E-AC-3 with its 2 x 192 kHz
-/// carrier answers no, and AC-3 with its 2 x 48 kHz carrier yes.
+/// The review case: on a 2-channel 48 kHz path (S/PDIF-like: the ALSA device carries 2 channels at
+/// 44.1 and 48 kHz) that lists AC-3 and E-AC-3, 1.0-style calls with the content's 5.1 and 7.1
+/// layouts still answer yes; E-AC-3 with its 2 x 192 kHz carrier answers no, and AC-3 with its
+/// 2 x 48 kHz carrier yes.
 #[test]
 fn can_play_on_a_two_channel_path_keeps_1_0_answers() {
     use audiocaps_model::{CodecCapability, Range, RateSet, Value};
@@ -487,6 +485,22 @@ fn can_play_on_a_two_channel_path_keeps_1_0_answers() {
     ));
     eff.caps.passthrough = Some(Value::measured(
         vec![cap(Codec::Ac3, 6), cap(Codec::Eac3, 8)],
+        provenance.clone(),
+    ));
+    // The carrier is bounded by the layers: the 2-channel 48 kHz limit is the ALSA device's.
+    let alsa = e
+        .layers
+        .iter_mut()
+        .find(|l| l.layer == LayerKind::AlsaUserspace)
+        .unwrap();
+    alsa.caps.channels = Some(Value::measured(
+        Range { min: 2, max: 2 },
+        provenance.clone(),
+    ));
+    alsa.caps.rates = Some(Value::measured(
+        RateSet::Discrete {
+            rates_hz: vec![44_100, 48_000],
+        },
         provenance,
     ));
     let ask = |req| can_play(&s, &id, path, &req);
@@ -599,5 +613,92 @@ fn hda_standby_reads_present_from_the_eld_text() {
             assert_eq!(p.present.known(), Some(&false), "{id} stream={stream}");
         }
         let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// 1.1.2: a TV whose LPCM block is 2 channels at 32/44.1/48 kHz but which lists E-AC-3 and TrueHD
+/// up to 192 kHz. The kernel's HDMI constraint for the stream is the union over all of the sink's
+/// audio blocks, so the IEC 61937 carriers (E-AC-3: 2 x 192 kHz; TrueHD: 8 x 192 kHz HBR) pass,
+/// although LPCM stays at 2 channels and 48 kHz. 1.1.0 and 1.1.1 answered no from the LPCM block.
+#[test]
+fn can_play_checks_a_carrier_against_all_the_sinks_audio_blocks() {
+    use audiocaps_model::{CodecCapability, Range, RateSet, Value};
+    use audiocaps_rules::query::{Answer, can_play};
+    let mut s = snap(ProbeOptions::unbounded());
+    let path = dts_hd_path(&s);
+    let block = |codec, max_channels, rates_hz: &[u32]| CodecCapability {
+        codec,
+        max_channels: Some(max_channels),
+        rates_hz: rates_hz.to_vec(),
+        bit_depths: vec![],
+        max_bitrate_kbps: None,
+        flags: vec![],
+    };
+    let tv = |s: &mut Snapshot, blocks: Vec<CodecCapability>| {
+        let e = s
+            .endpoints
+            .iter_mut()
+            .find(|e| e.id.0 == "alsa:card0/pcm3p")
+            .unwrap();
+        let sink = e
+            .layers
+            .iter_mut()
+            .find(|l| l.layer == LayerKind::SinkChain)
+            .unwrap();
+        let Some(Value::Known { provenance, .. }) = sink.caps.channels.clone() else {
+            panic!("sink channels known")
+        };
+        sink.caps.channels = Some(Value::measured(
+            Range { min: 2, max: 2 },
+            provenance.clone(),
+        ));
+        sink.caps.rates = Some(Value::measured(
+            RateSet::Discrete {
+                rates_hz: vec![32_000, 44_100, 48_000],
+            },
+            provenance.clone(),
+        ));
+        sink.caps.passthrough = Some(Value::measured(blocks, provenance));
+        audiocaps_rules::paths::compute(s);
+    };
+    tv(
+        &mut s,
+        vec![
+            block(Codec::Ac3, 6, &[32_000, 44_100, 48_000]),
+            block(Codec::Eac3, 8, &[32_000, 44_100, 48_000]),
+            block(Codec::TrueHd, 8, &[48_000, 96_000, 192_000]),
+        ],
+    );
+    let id = hdmi(&s).id.clone();
+    let ask = |s: &Snapshot, req| can_play(s, &id, path, &req);
+    // The effective (LPCM) set is cut to the TV's LPCM block, as before.
+    match ask(&s, content(Codec::Lpcm, 8, 48_000)) {
+        Answer::No(r) => assert!(r.contains("8 channels"), "{r}"),
+        other => panic!("{other:?}"),
+    }
+    assert!(matches!(
+        ask(&s, content(Codec::Lpcm, 2, 192_000)),
+        Answer::No(_)
+    ));
+    // The carriers pass.
+    assert_eq!(ask(&s, carried(Codec::Eac3, 2, 192_000)), Answer::Yes);
+    assert_eq!(ask(&s, carried(Codec::TrueHd, 8, 192_000)), Answer::Yes);
+    assert_eq!(ask(&s, carried(Codec::Ac3, 2, 48_000)), Answer::Yes);
+    // Beyond every block the sink lists, a carrier is still no.
+    match ask(&s, carried(Codec::TrueHd, 8, 384_000)) {
+        Answer::No(r) => assert!(r.contains("384000 Hz carrier"), "{r}"),
+        other => panic!("{other:?}"),
+    }
+    // A TV whose blocks all stop at 48 kHz takes no 192 kHz carrier, as the kernel refuses it.
+    tv(
+        &mut s,
+        vec![
+            block(Codec::Ac3, 6, &[32_000, 44_100, 48_000]),
+            block(Codec::Eac3, 8, &[32_000, 44_100, 48_000]),
+        ],
+    );
+    match ask(&s, carried(Codec::Eac3, 2, 192_000)) {
+        Answer::No(r) => assert!(r.contains("192000 Hz carrier"), "{r}"),
+        other => panic!("{other:?}"),
     }
 }

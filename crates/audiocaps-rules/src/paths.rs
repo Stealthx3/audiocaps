@@ -160,6 +160,50 @@ impl Acc {
     }
 }
 
+/// The path's set for an IEC 61937 carrier, which `query::can_play` checks when the request has a
+/// `carrier`. As the effective set, except that the sink contributes what the kernel's HDMI
+/// constraint allows (`snd_hdmi_eld_update_pcm_info`): the union over all of the sink's audio
+/// blocks (LPCM and every compressed descriptor) plus basic audio (32, 44.1 and 48 kHz, 2
+/// channels), not its LPCM block alone. A TV with 2-channel 48 kHz LPCM and an E-AC-3 or TrueHD
+/// descriptor up to 192 kHz still takes a 192 kHz carrier.
+pub fn carrier_set(e: &Endpoint, path: AccessPath, s: &Snapshot) -> EffectiveSet {
+    let mut e = e.clone();
+    if let Some(l) = e
+        .layers
+        .iter_mut()
+        .find(|l| l.layer == LayerKind::SinkChain)
+    {
+        let blocks: Vec<CodecCapability> = match &l.caps.passthrough {
+            Some(Value::Known { value, .. }) => value.clone(),
+            _ => vec![],
+        };
+        if let Some(Value::Known { value, .. }) = &mut l.caps.rates {
+            let mut r = rate_list(value);
+            for x in [32_000, 44_100, 48_000]
+                .iter()
+                .chain(blocks.iter().flat_map(|b| b.rates_hz.iter()))
+            {
+                if !r.contains(x) {
+                    r.push(*x);
+                }
+            }
+            r.sort_unstable();
+            *value = RateSet::Discrete { rates_hz: r };
+        }
+        if let Some(Value::Known { value, .. }) = &mut l.caps.channels {
+            let most = blocks
+                .iter()
+                .filter_map(|b| b.max_channels)
+                .map(u32::from)
+                .max()
+                .unwrap_or(0)
+                .max(2);
+            value.max = value.max.max(most);
+        }
+    }
+    effective(&e, path, s).0
+}
+
 fn effective(e: &Endpoint, path: AccessPath, s: &Snapshot) -> (EffectiveSet, Acc) {
     let mut acc = Acc::default();
     let server_path = path != AccessPath::AlsaDirect;
