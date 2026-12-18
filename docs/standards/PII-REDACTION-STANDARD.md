@@ -1,4 +1,4 @@
-# PII Redaction Standard (v1)
+# PII Redaction Standard (v1.1)
 
 > **Instruction to Claude:** If this file is in a project, nothing in the project may identify the user
 > or their test environment: no personal names, postal or email addresses, phone numbers, usernames or
@@ -54,7 +54,9 @@ VM Lab Standard §1.
 Excluded automatically: documentation and reserved values (192.0.2.0/24, 198.51.100.0/24,
 203.0.113.0/24, 2001:db8::/32, 00:00:5e:00:53:xx, 555-01xx numbers, `example.com/.net/.org`),
 loopback, `0.0.0.0`, netmasks, no-reply and GitHub no-reply addresses, generic usernames (`user`, `root`,
-`runner`…), the public identity and allow-list, lines containing `pii-scan: allow`, the ai-assets
+`runner`…), identity entries that are common words (`and`, `the`…) or under 3 characters (they would match
+everywhere; `scan` and `history` warn about each one left in the identity file, and `init` no longer records
+them), the public identity and allow-list, lines containing `pii-scan: allow`, the ai-assets
 `*-STANDARD.md` files and the scanner itself. Output shows values **masked** (`d******p`), so a scan
 never repeats the PII into the conversation or a log.
 
@@ -194,7 +196,7 @@ Node ≥18, no dependencies. Run from the repo root. The private identity folder
 
 ```js
 #!/usr/bin/env node
-// pii-scan.mjs — PII Redaction Standard v1. Node >=18, no dependencies. Run from the repo root.
+// pii-scan.mjs — PII Redaction Standard v1.1. Node >=18, no dependencies. Run from the repo root.
 //   node scripts/pii-scan.mjs init                      discover this machine's identifying values into the private identity file (outside the repo)
 //   node scripts/pii-scan.mjs scan [paths…]             scan the working tree (or given files) for PII; exit 1 on findings
 //   node scripts/pii-scan.mjs scan --staged             scan what is staged for commit (used by the pre-commit hook)
@@ -208,13 +210,17 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 
-const VERSION = 'v1';
+const VERSION = 'v1.1';
 const ROOT = process.cwd();
 const CONF_DIR = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'pii-redaction');
 const IDENTITY = path.join(CONF_DIR, 'identity.json');
 const KINDS = ['names', 'emails', 'phones', 'addresses', 'usernames', 'hostnames', 'domains', 'ips', 'macs', 'paths', 'machine', 'other'];
 const GENERIC_USERS = new Set(['root', 'user', 'users', 'admin', 'ubuntu', 'debian', 'fedora', 'runner', 'node', 'app', 'www-data', 'nobody', 'vscode', 'codespace', 'claude', 'lab', 'docker', 'git', 'test', 'build', 'ci', 'guest', 'shared', 'public', 'default', 'home']);
 
+// Words that match everywhere: an identity entry equal to one of these (or under 3 characters) is never a useful literal.
+const COMMON_WORDS = new Set(['and', 'the', 'for', 'not', 'but', 'with', 'from', 'this', 'that', 'you', 'your', 'our', 'are', 'was', 'were', 'has', 'have', 'had', 'his', 'her', 'its', 'all', 'any', 'can', 'may', 'one', 'two', 'new', 'old', 'out', 'off', 'into', 'over', 'than', 'then', 'them', 'they', 'there', 'when', 'what', 'who', 'how', 'why', 'yes', 'none', 'null', 'true', 'false', 'name', 'unknown', 'local', 'host', 'mail', 'email', 'admin', 'user', 'root', 'test']);
+const LITERAL_KINDS = ['names', 'emails', 'phones', 'addresses', 'usernames', 'hostnames', 'domains', 'other'];
+const commonEntry = (v) => { v = String(v).trim(); return v.length < 3 || COMMON_WORDS.has(v.toLowerCase()) || /^\d{1,3}$/.test(v); };
 function readJSON(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } }
 const PROJECT = { publicIdentity: {}, allow: [], skip: [], ...(readJSON(path.join(ROOT, '.pii-redaction.json')) || {}) };
 const git = (...a) => { const r = spawnSync('git', a, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 << 20 }); return r.status === 0 ? r.stdout : null; };
@@ -242,21 +248,37 @@ function discover() {
   try { for (const l of fs.readFileSync('/proc/mounts', 'utf8').split('\n')) { const mp = (l.split(' ')[1] || '').replace(/\\040/g, ' '); if (/^\/(mnt|media|run\/media)\/[^/]+/.test(mp)) d.paths.push(mp.split('/').slice(0, mp.startsWith('/run/media') ? 5 : 3).join('/')); } } catch {}
   const gn = (git('config', '--global', 'user.name') || '').trim(), ge = (git('config', '--global', 'user.email') || '').trim();
   if (gn) d.names.push(gn); if (ge) d.emails.push(ge);
+  for (const k of LITERAL_KINDS) d[k] = d[k].filter((v) => !commonEntry(v));
   return d;
 }
 function identity() {
   const file = readJSON(IDENTITY) || {};
   const live = discover();
+  const common = [];
+  for (const k of LITERAL_KINDS) {
+    for (const v of file[k] || []) if (typeof v === 'string' && commonEntry(v)) common.push({ where: k, kind: k, value: v });
+    for (const v of (file.discovered || {})[k] || []) if (typeof v === 'string' && commonEntry(v)) common.push({ where: `discovered.${k}`, kind: k, value: v });
+  }
   const id = Object.fromEntries(KINDS.map((k) => [k, [...new Set([...(file[k] || []), ...((file.discovered || {})[k] || []), ...live[k]])].filter(Boolean)]));
   const allow = new Set([...(PROJECT.allow || []), PROJECT.publicIdentity.name, PROJECT.publicIdentity.email, PROJECT.publicIdentity.handle].filter(Boolean).map((s) => s.toLowerCase()));
   for (const k of KINDS) id[k] = id[k].filter((v) => !allow.has(v.toLowerCase()));
+  for (const k of LITERAL_KINDS) id[k] = id[k].filter((v) => !commonEntry(v));
   id.emails = id.emails.filter((e) => !PATTERNS[0].skip(e));
   id.usernames = id.usernames.filter((u) => u.length >= 4 && !GENERIC_USERS.has(u.toLowerCase()));
   id.hostnames = id.hostnames.filter((v) => v.length >= 4 && !/^(localhost|ubuntu|debian|fedora|runner)$/i.test(v));
   id.paths = id.paths.filter((p) => !/^\/(root|home|Users|mnt|media)?\/?$/.test(p));
   id.machine = id.machine.filter((v) => v.length >= 6);
   id.ips = id.ips.filter((ip) => !docIP(ip) && !/^(127\.|0\.0\.0\.0$|::1$)/.test(ip));
-  return { id, allow, fromFile: !!readJSON(IDENTITY) };
+  return { id, allow, fromFile: !!readJSON(IDENTITY), common };
+}
+// One warn finding per common entry in the identity file; the scan ignores them either way.
+function commonFindings(common) {
+  const file = IDENTITY.replace(os.homedir(), '~');
+  return common.map((c) => {
+    const shown = COMMON_WORDS.has(c.value.trim().toLowerCase()) ? `"${c.value}"` : mask(c.value);
+    const how = c.where.startsWith('discovered.') ? 'run init again to rediscover (it keeps the lists you added)' : `delete it from the "${c.kind}" list in ${file}`;
+    return { file: 'identity file', kind: c.kind, level: 'warn', value: c.value, note: `${c.where} holds ${shown}, a common word or under 3 characters that would match everywhere; ignored. To remove it, ${how}` };
+  });
 }
 
 // ---------- replacements ----------
@@ -393,7 +415,7 @@ function gitIdentityFindings(id) {
   return out;
 }
 function cmdScan(args) {
-  const { id, allow, fromFile } = identity(); const rules = literalRules(id); const findings = [];
+  const { id, allow, fromFile, common } = identity(); const rules = literalRules(id); const findings = [];
   if (args.includes('--message')) {
     const f = args[args.indexOf('--message') + 1]; const text = fs.readFileSync(f, 'utf8').split('\n').filter((l) => !l.startsWith('#')).join('\n');
     for (const x of findInText(text, rules, allow)) findings.push({ ...x, file: 'commit message' });
@@ -411,6 +433,7 @@ function cmdScan(args) {
     for (const x of findInText(buf.toString('utf8'), rules, allow)) findings.push({ ...x, file: f });
   }
   findings.push(...gitIdentityFindings(id));
+  if (!staged) findings.push(...commonFindings(common));
   if (!fromFile && !staged) console.log(`  info no identity file at ${IDENTITY.replace(os.homedir(), '~')}: using live discovery only (run init, then add names/addresses/phones)`);
   process.exit(report(findings, staged ? 'staged' : paths.length ? 'files' : 'tree') ? 1 : 0);
 }
@@ -431,7 +454,7 @@ function cmdFix(args) {
 
 function cmdHistory(args) {
   if (!isRepo()) { console.error('history: not a git repository'); process.exit(2); }
-  const { id, allow } = identity(); const rules = literalRules(id); const findings = [];
+  const { id, allow, common } = identity(); const rules = literalRules(id); const findings = [...commonFindings(common)];
   const people = new Set((git('log', '--all', '--format=%an%x09%ae%n%cn%x09%ce') || '').split('\n').filter(Boolean));
   const flagged = new Set();
   for (const p of people) for (const x of findIn(p.replace('\t', ' <') + '>', rules, allow, { patterns: false })) { flagged.add(p); findings.push({ ...x, file: 'author/committer', line: 0 }); }
