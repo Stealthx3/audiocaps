@@ -1,7 +1,7 @@
 {
-  "$schema": "https://raw.githubusercontent.com/Stealthx3/icesuite-devkit/v1.1.0/schemas/icesuite.schema.json",
+  "$schema": "https://raw.githubusercontent.com/Stealthx3/icesuite-devkit/v1.2.0/schemas/icesuite.schema.json",
   "schemaVersion": 1,
-  "devkit": "1.1.0",
+  "devkit": "1.2.0",
   "project": {
     "name": "audiocaps",
     "repo": "Stealthx3/audiocaps",
