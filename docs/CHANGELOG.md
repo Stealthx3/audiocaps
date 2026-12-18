@@ -8,6 +8,10 @@ within v1).
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-18
+
+A fix for IceFin Player, within C ABI 1 and snapshot schema 1.8.0. Nothing else changes.
+
 ### Fixed
 - `can_play` with a `carrier` (opt-in since 1.1.0) checked the IEC 61937 carrier against the path's LPCM caps, which
   are cut to the sink's LPCM block. A TV with 2-channel 48 kHz LPCM that also lists E-AC-3 or TrueHD up to 192 kHz
