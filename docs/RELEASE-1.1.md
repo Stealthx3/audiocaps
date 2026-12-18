@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: LGPL-2.1-or-later -->
 # Release 1.1 plan (Linux)
 
-Status: **released, pending the tag** (release PR `chore/release-1.1.0`, 17 Dec). The maintainer said
-"Proceed" on 17 Dec; the coordinating session tags `v1.1.0` on the merge commit and publishes the GitHub
-release with the tarball and checksum. The tasks are tracked in `docs/PLAN.md` (Phase 10).
+Status: **1.1.0 released** 17 Dec as tag `v1.1.0`. **1.1.1** (18 Dec, release PR `chore/release-1.1.1`) fixes
+`sink_presence` for a sink in standby behind an HDA HDMI codec (#15). The maintainer said "Yes, release 1.1.1";
+the coordinating session tags `v1.1.1` on the merge commit and publishes the GitHub release with the tarball and
+checksum, built the same way as 1.1.0. The tasks are tracked in `docs/PLAN.md` (Phase 10).
 
 IceFin Player adopted 1.0.0 and found three gaps (icefin-player#283). It works around all three for now,
 so none of them blocks it. 1.1 closes them without breaking 1.0 consumers. This ships as 1.1.0. The
