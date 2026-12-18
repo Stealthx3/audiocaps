@@ -189,9 +189,65 @@ impl Ctx<'_> {
         }
     }
 
-    /// Whether a sink is attached to this PCM (its HDMI/DP jack control) and whether its ELD is
-    /// valid (the ELD control non-empty, or the kernel's ELD text bound to this PCM). None when
-    /// neither is known.
+    /// The kernel's ELD text for this PCM, whatever it says (unlike `eld_for`, which wants a valid
+    /// one): the text whose converter the codec dump binds to the PCM, else, with no stream open
+    /// (standby), the one at the same position among the codec's ELD texts as this PCM's jack among
+    /// the card's HDMI/DP jacks. The kernel numbers both in pin order; used only when the counts
+    /// match.
+    fn eld_text_for_pcm<'d>(
+        &self,
+        data: Option<&'d CardData>,
+        card: u32,
+        device: u32,
+    ) -> Option<(&'d str, &'d EldText)> {
+        let d = data?;
+        let bound = d.elds.iter().find(|(_, t)| {
+            t.codec_cvt_nid.is_some_and(|cvt| {
+                d.codecs.iter().any(|(_, c)| {
+                    c.node(cvt)
+                        .is_some_and(|n| n.pcm_devices.iter().any(|p| p.device == device))
+                })
+            })
+        });
+        if let Some((f, t)) = bound {
+            return Some((f.as_str(), t));
+        }
+        let mut jacks: Vec<u32> = self
+            .res
+            .alsa
+            .as_ref()
+            .and_then(|a| a.card(card))
+            .map(|c| {
+                c.controls
+                    .iter()
+                    .flatten()
+                    .filter(|x| x.kind == "boolean")
+                    .filter_map(|x| jack_pcm(&x.name))
+                    .collect()
+            })
+            .unwrap_or_default();
+        jacks.sort_unstable();
+        jacks.dedup();
+        // `eld#C.P`: one codec only, ordered by pin index P.
+        let mut texts: Vec<(u32, u32, &'d str, &'d EldText)> = d
+            .elds
+            .iter()
+            .filter_map(|(f, t)| {
+                let (c, p) = f.strip_prefix("eld#")?.split_once('.')?;
+                Some((c.parse().ok()?, p.parse().ok()?, f.as_str(), t))
+            })
+            .collect();
+        texts.sort_unstable_by_key(|(c, p, ..)| (*c, *p));
+        let one_codec = texts.windows(2).all(|w| w[0].0 == w[1].0);
+        let pos = jacks.iter().position(|j| *j == device)?;
+        (one_codec && texts.len() == jacks.len()).then(|| (texts[pos].2, texts[pos].3))
+    }
+
+    /// Whether a sink is attached to this PCM and whether its ELD is valid. Presence is the
+    /// HDMI/DP jack control; when that reads off but the kernel's ELD text for the PCM says
+    /// `monitor_present 1`, the sink is present (the HDA HDMI codec turns the jack off while a sink
+    /// is in standby). The ELD is valid when the ELD control is non-empty, or else as the ELD text
+    /// says. None when neither is known.
     fn presence_for(
         &self,
         data: Option<&CardData>,
@@ -212,12 +268,27 @@ impl Ctx<'_> {
             .iter()
             .find(|x| x.name == "ELD" && x.device == device && x.kind == "bytes");
         let src = |what: String| prov(LayerKind::SinkChain, self.alsa_source(what), self.now);
-        let present = match jack {
-            Some(j) => Value::measured(
-                j.values.first().is_some_and(|v| *v != 0),
+        let text = self.eld_text_for_pcm(data, card, device);
+        let text_src = |file: &str| {
+            prov(
+                LayerKind::SinkChain,
+                Source::file(format!("/proc/asound/card{card}/{file}")),
+                self.now,
+            )
+        };
+        let jack_on = jack.map(|j| j.values.first().is_some_and(|v| *v != 0));
+        let present = match (jack, jack_on, text) {
+            (Some(j), Some(true), _) => Value::measured(
+                true,
                 src(format!("snd_hctl_elem_read(hw:{card}, {})", j.name)),
             ),
-            None => Value::unknown(
+            (_, _, Some((file, t))) if t.monitor_present => Value::measured(true, text_src(file)),
+            (Some(j), _, _) => Value::measured(
+                false,
+                src(format!("snd_hctl_elem_read(hw:{card}, {})", j.name)),
+            ),
+            (None, _, Some((file, _))) => Value::measured(false, text_src(file)),
+            (None, _, None) => Value::unknown(
                 UnknownReason::NotExposed,
                 Some("no HDMI/DP jack control for this PCM".into()),
             ),
@@ -229,10 +300,11 @@ impl Ctx<'_> {
                     "snd_hctl_elem_read(hw:{card}, ELD device {device})"
                 )),
             ),
-            None => match self.eld_for(data, card, device) {
-                Ok((EldSrc::Text(_), source)) => {
+            None => match (self.eld_for(data, card, device), text) {
+                (Ok((EldSrc::Text(_), source)), _) => {
                     Value::measured(true, prov(LayerKind::SinkChain, source, self.now))
                 }
+                (_, Some((file, t))) => Value::measured(t.eld_valid, text_src(file)),
                 _ => Value::unknown(
                     UnknownReason::NotExposed,
                     Some("no ELD control for this PCM".into()),
