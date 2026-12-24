@@ -131,6 +131,11 @@ fn relative(path: &str) -> io::Result<PathBuf> {
 }
 
 impl SystemRoot {
+    /// The machine itself, not a fixture.
+    pub fn is_live(&self) -> bool {
+        matches!(self, Self::Live)
+    }
+
     /// Opens a fixture directory.
     pub fn fixture(dir: impl AsRef<Path>) -> io::Result<Self> {
         FixtureRoot::open(dir).map(Self::Fixture)

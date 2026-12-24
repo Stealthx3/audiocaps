@@ -136,11 +136,11 @@ pub fn busy(root: &SystemRoot, card: u32, device: u32, stream: StreamDir) -> Opt
     Some(owner)
 }
 
-type RangeKey = (u32, String, u32, StreamDir);
+type RangeKey = (u32, String, u32, StreamDir, u64);
 
-/// Ranges already read, by (card index, card id, device, direction). A device's ranges don't
-/// change while it exists, so each free PCM is opened once per process; later probes reuse the
-/// result. Cleared on kernel hotplug events.
+/// Ranges already read, by (card index, card id, device, direction, sink signature). A device's
+/// ranges don't change while it exists, so each free PCM is opened once per process; later probes
+/// reuse the result. Cleared on kernel hotplug events.
 static RANGE_CACHE: std::sync::Mutex<Vec<(RangeKey, HwRanges)>> = std::sync::Mutex::new(Vec::new());
 
 /// Forgets cached ranges (after a hotplug event).
@@ -151,6 +151,36 @@ pub(crate) fn invalidate_cache() {
         .clear();
 }
 
+/// What a PCM's ranges depend on besides the device: the HDMI/DP sink. The kernel's HDMI
+/// constraint for an open stream comes from the sink's ELD, so ranges read with one sink attached
+/// are wrong for the next. The signature covers the card's ELD texts (`/proc/asound/cardN/eld#*`)
+/// and its ELD and HDMI/DP jack controls; it changes whenever a sink comes, goes or is replaced.
+fn sink_signature(root: &SystemRoot, card: u32) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let dir = format!("/proc/asound/card{card}");
+    let mut names: Vec<String> = root
+        .read_dir(&dir)
+        .map(|v| v.into_iter().map(|e| e.name).collect())
+        .unwrap_or_default();
+    names.retain(|n| n.starts_with("eld#"));
+    names.sort();
+    for n in names {
+        root.read_string(&format!("{dir}/{n}"))
+            .unwrap_or_default()
+            .hash(&mut h);
+        n.hash(&mut h);
+    }
+    if root.is_live() {
+        for c in read_controls(card).unwrap_or_default() {
+            if c.name == "ELD" || c.name.ends_with(" Jack") && c.name.contains("HDMI/DP") {
+                (&c.name, c.device, &c.values).hash(&mut h);
+            }
+        }
+    }
+    h.finish()
+}
+
 /// Reads one PCM's hardware parameter ranges, if the passive rules allow opening it.
 pub fn read_pcm(
     root: &SystemRoot,
@@ -159,12 +189,29 @@ pub fn read_pcm(
     stream: StreamDir,
     managing_server: Option<&str>,
 ) -> PcmResult {
-    if let Some(owner) = busy(root, card, device, stream) {
-        return PcmResult::NotOpened {
-            reason: NotOpened::Busy,
-            detail: owner.map(|p| format!("owner pid {p}")),
+    let sink = sink_signature(root, card);
+    read_pcm_with(root, card, device, stream, managing_server, sink, || {
+        let dir = match stream {
+            StreamDir::Playback => Direction::Playback,
+            StreamDir::Capture => Direction::Capture,
         };
-    }
+        let pcm = PCM::new(&format!("hw:{card},{device}"), dir, true)?;
+        let r = HwParams::any(&pcm).map(|hw| ranges(&pcm, &hw));
+        drop(pcm);
+        r
+    })
+}
+
+/// `read_pcm` with the device open passed in, and the sink signature it was read under.
+fn read_pcm_with(
+    root: &SystemRoot,
+    card: u32,
+    device: u32,
+    stream: StreamDir,
+    managing_server: Option<&str>,
+    sink: u64,
+    open: impl FnOnce() -> Result<HwRanges, alsa::Error>,
+) -> PcmResult {
     if let Some(server) = managing_server {
         return PcmResult::NotOpened {
             reason: NotOpened::ManagedByServer,
@@ -174,7 +221,9 @@ pub fn read_pcm(
     let key: Option<RangeKey> = root
         .read_string(&format!("/proc/asound/card{card}/id"))
         .ok()
-        .map(|id| (card, id.trim().to_string(), device, stream));
+        .map(|id| (card, id.trim().to_string(), device, stream, sink));
+    // Ranges read from a free open with the same sink attached are the device's own, also while
+    // the PCM is in use now.
     if let Some(k) = &key
         && let Some((_, r)) = RANGE_CACHE
             .lock()
@@ -184,36 +233,32 @@ pub fn read_pcm(
     {
         return PcmResult::Ranges(r.clone());
     }
-    let dir = match stream {
-        StreamDir::Playback => Direction::Playback,
-        StreamDir::Capture => Direction::Capture,
-    };
-    let err = |e: alsa::Error| {
-        let errno = e.errno().abs();
-        if errno == EBUSY {
-            PcmResult::NotOpened {
-                reason: NotOpened::Busy,
-                detail: Some("open returned EBUSY".into()),
-            }
-        } else {
-            PcmResult::Error {
-                errno: Some(errno),
-                message: e.to_string(),
-            }
+    if let Some(owner) = busy(root, card, device, stream) {
+        return PcmResult::NotOpened {
+            reason: NotOpened::Busy,
+            detail: owner.map(|p| format!("owner pid {p}")),
+        };
+    }
+    let ranges = match open() {
+        Ok(r) => r,
+        Err(e) => {
+            let errno = e.errno().abs();
+            return if errno == EBUSY {
+                PcmResult::NotOpened {
+                    reason: NotOpened::Busy,
+                    detail: Some("open returned EBUSY".into()),
+                }
+            } else {
+                PcmResult::Error {
+                    errno: Some(errno),
+                    message: e.to_string(),
+                }
+            };
         }
     };
-    let pcm = match PCM::new(&format!("hw:{card},{device}"), dir, true) {
-        Ok(p) => p,
-        Err(e) => return err(e),
-    };
-    let ranges = match HwParams::any(&pcm) {
-        Ok(hw) => ranges(&pcm, &hw),
-        Err(e) => return err(e),
-    };
-    drop(pcm);
     if let Some(k) = key {
         let mut cache = RANGE_CACHE.lock().unwrap_or_else(|e| e.into_inner());
-        cache.retain(|(ck, _)| ck != &k);
+        cache.retain(|(ck, _)| !(ck.0 == k.0 && ck.1 == k.1 && ck.2 == k.2 && ck.3 == k.3));
         cache.push((k, ranges.clone()));
     }
     PcmResult::Ranges(ranges)
@@ -339,4 +384,109 @@ pub fn dump_all(root: &SystemRoot) -> AlsaDump {
         out.cards.push(cd);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A fixture with one card (`id` unique to this test, so the process-wide cache is not shared
+    /// with other tests) and an HDMI PCM whose `info` and ELD text the test rewrites.
+    struct Card {
+        dir: std::path::PathBuf,
+    }
+
+    impl Card {
+        fn new() -> Self {
+            let dir = std::env::temp_dir().join(format!(
+                "audiocaps-range-cache-{}-{:?}",
+                std::process::id(),
+                std::thread::current().id()
+            ));
+            let _ = std::fs::remove_dir_all(&dir);
+            let card = dir.join("root/proc/asound/card7");
+            std::fs::create_dir_all(card.join("pcm3p")).unwrap();
+            std::fs::copy(
+                concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../../tests/fixtures/htpc/manifest.json"
+                ),
+                dir.join("manifest.json"),
+            )
+            .unwrap();
+            std::fs::write(card.join("id"), "RangeCacheTest\n").unwrap();
+            let c = Self { dir };
+            c.free(true);
+            c
+        }
+        fn free(&self, free: bool) {
+            std::fs::write(
+                self.dir.join("root/proc/asound/card7/pcm3p/info"),
+                format!(
+                    "card: 7\ndevice: 3\nsubdevices_count: 1\nsubdevices_avail: {}\n",
+                    u8::from(free)
+                ),
+            )
+            .unwrap();
+        }
+        fn sink(&self, eld: &str) {
+            std::fs::write(self.dir.join("root/proc/asound/card7/eld#0.0"), eld).unwrap();
+        }
+        fn root(&self) -> SystemRoot {
+            SystemRoot::fixture(&self.dir).unwrap()
+        }
+        fn read(&self, opened: Option<((u32, u32), u32)>) -> PcmResult {
+            let root = self.root();
+            let sink = sink_signature(&root, 7);
+            read_pcm_with(&root, 7, 3, StreamDir::Playback, None, sink, || {
+                let (channels, rate_max) = opened.expect("the PCM must not be opened");
+                Ok(HwRanges {
+                    channels,
+                    rate: (32_000, rate_max),
+                    ..HwRanges::default()
+                })
+            })
+        }
+    }
+
+    impl Drop for Card {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    fn channels(r: &PcmResult) -> Option<(u32, u32)> {
+        match r {
+            PcmResult::Ranges(r) => Some(r.channels),
+            _ => None,
+        }
+    }
+
+    /// 1.1.3: an app that probes again and again in one process (IceFin Player) kept the ranges
+    /// read with the first HDMI sink attached, so a 2-channel 48 kHz receiver's ranges were
+    /// reported for the TrueHD TV that replaced it. The HDMI constraint follows the sink's ELD, so
+    /// the cached ranges must too.
+    #[test]
+    fn cached_ranges_follow_the_hdmi_sink() {
+        let c = Card::new();
+        c.sink("monitor_present\t\t1\neld_valid\t\t1\nmonitor_name\t\tLPCM-2CH-RECEIVER\n");
+        assert_eq!(channels(&c.read(Some(((2, 2), 48_000)))), Some((2, 2)));
+        // The same sink: reused, not opened again.
+        assert_eq!(channels(&c.read(None)), Some((2, 2)));
+        // Another sink: read again, with what the device allows for it.
+        c.sink("monitor_present\t\t1\neld_valid\t\t1\nmonitor_name\t\tTRUEHD-TV\n");
+        assert_eq!(channels(&c.read(Some(((2, 8), 192_000)))), Some((2, 8)));
+        // In use now: the ranges read from the free device with this sink are still its own.
+        c.free(false);
+        assert_eq!(channels(&c.read(None)), Some((2, 8)));
+        // In use with a sink never read while free: unknown (busy), never narrowed.
+        c.sink("monitor_present\t\t1\neld_valid\t\t1\nmonitor_name\t\tOTHER-TV\n");
+        assert!(matches!(
+            c.read(None),
+            PcmResult::NotOpened {
+                reason: NotOpened::Busy,
+                ..
+            }
+        ));
+    }
 }
