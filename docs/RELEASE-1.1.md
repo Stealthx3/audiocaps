@@ -3,9 +3,9 @@
 
 Status: **1.1.0** released 17 Dec (`v1.1.0`); **1.1.1** and **1.1.2** released 18 Dec (`v1.1.1`: `sink_presence` in HDA
 standby, #15; `v1.1.2`: `can_play` checks a carrier against all of the sink's audio blocks, #17). **1.1.3** (release PR
-`chore/release-1.1.3`) ties cached PCM ranges to the HDMI sink (#19). It waits for IceFin Player's run against the
-merged library (carrier branch, one long-running process: avsim-public 161/161, parity 0 regressions) and the
-maintainer's yes; the coordinating session then tags `v1.1.3` on the merge commit and publishes the GitHub release with
+`chore/release-1.1.3`) ties cached PCM ranges to the HDMI sink (#19). IceFin Player's run against the
+merged library passed (carrier branch, one long-running process: avsim-public 161/161, parity 306/306, 0 regressions);
+the maintainer said yes on 24 Dec; proof as above. The coordinating session tags `v1.1.3` on the merge commit and publishes the GitHub release with
 the tarball and checksum, built the same way as 1.1.0. The tasks are tracked in `docs/PLAN.md` (Phase 10).
 
 IceFin Player adopted 1.0.0 and found three gaps (icefin-player#283). It works around all three for now,
