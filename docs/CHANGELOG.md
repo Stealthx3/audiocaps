@@ -8,6 +8,10 @@ within v1).
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-12-24
+
+A fix for IceFin Player, within C ABI 1 and snapshot schema 1.8.0. Nothing else changes.
+
 ### Fixed
 - `alsa_userspace` ranges in a process that probes more than once (IceFin Player). Each PCM's ranges were read once
   per process and reused, but an HDMI/DP PCM's ranges follow the attached sink: the kernel constrains an open stream
