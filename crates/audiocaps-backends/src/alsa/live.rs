@@ -212,12 +212,6 @@ fn read_pcm_with(
     sink: u64,
     open: impl FnOnce() -> Result<HwRanges, alsa::Error>,
 ) -> PcmResult {
-    if let Some(owner) = busy(root, card, device, stream) {
-        return PcmResult::NotOpened {
-            reason: NotOpened::Busy,
-            detail: owner.map(|p| format!("owner pid {p}")),
-        };
-    }
     if let Some(server) = managing_server {
         return PcmResult::NotOpened {
             reason: NotOpened::ManagedByServer,
@@ -227,8 +221,9 @@ fn read_pcm_with(
     let key: Option<RangeKey> = root
         .read_string(&format!("/proc/asound/card{card}/id"))
         .ok()
-        .map(|id| (card, id.trim().to_string(), device, stream, 0));
-    let _ = sink; // not used yet: as in 1.1.2
+        .map(|id| (card, id.trim().to_string(), device, stream, sink));
+    // Ranges read from a free open with the same sink attached are the device's own, also while
+    // the PCM is in use now.
     if let Some(k) = &key
         && let Some((_, r)) = RANGE_CACHE
             .lock()
@@ -237,6 +232,12 @@ fn read_pcm_with(
             .find(|(ck, _)| ck == k)
     {
         return PcmResult::Ranges(r.clone());
+    }
+    if let Some(owner) = busy(root, card, device, stream) {
+        return PcmResult::NotOpened {
+            reason: NotOpened::Busy,
+            detail: owner.map(|p| format!("owner pid {p}")),
+        };
     }
     let ranges = match open() {
         Ok(r) => r,

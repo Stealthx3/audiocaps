@@ -8,6 +8,15 @@ within v1).
 
 ## [Unreleased]
 
+### Fixed
+- `alsa_userspace` ranges in a process that probes more than once (IceFin Player). Each PCM's ranges were read once
+  per process and reused, but an HDMI/DP PCM's ranges follow the attached sink: the kernel constrains an open stream
+  by the sink's ELD. A later sink was given the first sink's ranges, so a TrueHD TV that replaced a 2-channel 48 kHz
+  receiver read "the path carries 2–2 (limited by alsa_userspace)", and `can_play` refused its carriers. The cached
+  ranges are now tied to the card's ELD texts and ELD/jack controls, and read again when the sink changes. While the
+  PCM is in use, ranges read earlier from the free device with the same sink are reported; with none, the layer
+  stays unknown (busy), never narrowed.
+
 ## [1.1.2] - 2026-12-18
 
 A fix for IceFin Player, within C ABI 1 and snapshot schema 1.8.0. Nothing else changes.
