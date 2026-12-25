@@ -1,0 +1,1866 @@
+{
+  "schema_version": "1.9.0",
+  "generation": 1,
+  "taken_at_ms": 1798070400000,
+  "source": {
+    "kind": "fixture",
+    "name": "synthetic-win-hdmi-tv"
+  },
+  "scope": {
+    "endpoint_classes": {
+      "select": "all"
+    },
+    "directions": {
+      "select": "all"
+    },
+    "endpoints": {
+      "select": "all"
+    },
+    "layers": {
+      "select": "all"
+    },
+    "fields": {
+      "select": "all"
+    },
+    "access_paths": {
+      "select": "all"
+    }
+  },
+  "redaction": {
+    "serials": "hash",
+    "bluetooth_addresses": "hash",
+    "device_names": "mask"
+  },
+  "layers": [
+    {
+      "layer": "sink_chain",
+      "availability": {
+        "state": "read"
+      }
+    },
+    {
+      "layer": "host_hardware",
+      "availability": {
+        "state": "read"
+      }
+    },
+    {
+      "layer": "kernel_driver",
+      "availability": {
+        "state": "read"
+      }
+    },
+    {
+      "layer": "alsa_userspace",
+      "availability": {
+        "state": "unknown",
+        "reason": "not_exposed",
+        "detail": "Windows has no ALSA layer"
+      }
+    },
+    {
+      "layer": "sound_server",
+      "availability": {
+        "state": "read"
+      }
+    },
+    {
+      "layer": "wireless",
+      "availability": {
+        "state": "read"
+      }
+    },
+    {
+      "layer": "environment",
+      "availability": {
+        "state": "read"
+      }
+    }
+  ],
+  "environment": {
+    "os": {
+      "state": "known",
+      "value": {
+        "id": "windows",
+        "version_id": "26200",
+        "family": "windows"
+      },
+      "confidence": "measured",
+      "provenance": {
+        "layer": "environment",
+        "source": {
+          "kind": "api",
+          "api": "Win32",
+          "call": "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion"
+        },
+        "read_at_ms": 1798070400000
+      }
+    },
+    "kernel": {
+      "state": "unknown",
+      "reason": "not_exposed",
+      "detail": "Windows: the build is in os.version_id"
+    },
+    "sandbox": {
+      "state": "known",
+      "value": {
+        "kind": "none"
+      },
+      "confidence": "measured",
+      "provenance": {
+        "layer": "environment",
+        "source": {
+          "kind": "api",
+          "api": "Win32",
+          "call": "GetTokenInformation (TokenIsAppContainer)"
+        },
+        "read_at_ms": 1798070400000
+      }
+    },
+    "servers": [
+      {
+        "server": "windows_audio",
+        "info": {
+          "state": "known",
+          "value": {
+            "name": "Windows audio engine",
+            "version": "26200"
+          },
+          "confidence": "measured",
+          "provenance": {
+            "layer": "environment",
+            "source": {
+              "kind": "api",
+              "api": "Win32",
+              "call": "MMDevice API"
+            },
+            "read_at_ms": 1798070400000
+          }
+        }
+      }
+    ]
+  },
+  "servers": [
+    {
+      "server": "windows_audio",
+      "availability": {
+        "state": "read"
+      },
+      "info": {
+        "state": "known",
+        "value": {
+          "name": "Windows audio engine",
+          "version": "26200"
+        },
+        "confidence": "measured",
+        "provenance": {
+          "layer": "sound_server",
+          "source": {
+            "kind": "api",
+            "api": "WASAPI",
+            "call": "MMDevice API"
+          },
+          "read_at_ms": 1798070400000
+        }
+      },
+      "default_sink": {
+        "state": "known",
+        "value": "wasapi:{0.0.0.00000000}.{00000000-0000-4000-8000-000000000011}",
+        "confidence": "measured",
+        "provenance": {
+          "layer": "sound_server",
+          "source": {
+            "kind": "api",
+            "api": "WASAPI",
+            "call": "IMMDeviceEnumerator::GetDefaultAudioEndpoint (eMultimedia)"
+          },
+          "read_at_ms": 1798070400000
+        }
+      }
+    }
+  ],
+  "endpoints": [
+    {
+      "id": "wasapi:{0.0.0.00000000}.{00000000-0000-4000-8000-000000000011}",
+      "class": "hardware",
+      "direction": "playback",
+      "transport": {
+        "state": "known",
+        "value": "hdmi_dp",
+        "confidence": "measured",
+        "provenance": {
+          "layer": "kernel_driver",
+          "source": {
+            "kind": "api",
+            "api": "WASAPI",
+            "call": "IPropertyStore (PKEY_AudioEndpoint_FormFactor)"
+          },
+          "read_at_ms": 1798070400000
+        }
+      },
+      "name": {
+        "state": "known",
+        "value": {
+          "plain": "HISENSE (NVIDIA High Definition Audio)"
+        },
+        "confidence": "measured",
+        "provenance": {
+          "layer": "sound_server",
+          "source": {
+            "kind": "api",
+            "api": "WASAPI",
+            "call": "IPropertyStore (PKEY_Device_FriendlyName)"
+          },
+          "read_at_ms": 1798070400000
+        }
+      },
+      "correlation": [
+        {
+          "id": {
+            "kind": "mm_device",
+            "id": "{0.0.0.00000000}.{00000000-0000-4000-8000-000000000011}"
+          },
+          "confidence": "measured"
+        },
+        {
+          "id": {
+            "kind": "pnp_device",
+            "instance_id": {
+              "kind": "serial",
+              "redacted": "sha256:d5c5f1e49d4ec050"
+            }
+          },
+          "confidence": "measured"
+        },
+        {
+          "id": {
+            "kind": "pnp_device",
+            "instance_id": {
+              "kind": "serial",
+              "redacted": "sha256:1218f2c66a304365"
+            }
+          },
+          "confidence": "measured"
+        }
+      ],
+      "sink": {
+        "identity": {
+          "manufacturer_id": {
+            "state": "known",
+            "value": "HEC",
+            "confidence": "measured",
+            "provenance": {
+              "layer": "sink_chain",
+              "source": {
+                "kind": "api",
+                "api": "SetupAPI",
+                "call": "Device Parameters\\EDID"
+              },
+              "read_at_ms": 1798070400000
+            }
+          },
+          "manufacturer_name": {
+            "state": "known",
+            "value": "Hisense",
+            "confidence": "inferred",
+            "provenance": {
+              "layer": "sink_chain",
+              "source": {
+                "kind": "table",
+                "name": "pnp"
+              },
+              "read_at_ms": 1798070400000
+            }
+          },
+          "product_code": {
+            "state": "known",
+            "value": 41008,
+            "confidence": "measured",
+            "provenance": {
+              "layer": "sink_chain",
+              "source": {
+                "kind": "api",
+                "api": "SetupAPI",
+                "call": "Device Parameters\\EDID"
+              },
+              "read_at_ms": 1798070400000
+            }
+          },
+          "model_name": {
+            "state": "known",
+            "value": "HISENSE",
+            "confidence": "measured",
+            "provenance": {
+              "layer": "sink_chain",
+              "source": {
+                "kind": "api",
+                "api": "SetupAPI",
+                "call": "Device Parameters\\EDID"
+              },
+              "read_at_ms": 1798070400000
+            }
+          },
+          "sink_key": {
+            "state": "known",
+            "value": "HEC-a030",
+            "confidence": "inferred",
+            "provenance": {
+              "layer": "sink_chain",
+              "source": {
+                "kind": "derived",
+                "from": "manufacturer, product and serial"
+              },
+              "read_at_ms": 1798070400000
+            }
+          }
+        },
+        "audio_descriptors": {
+          "state": "known",
+          "value": [
+            {
+              "codec": "eac3",
+              "max_channels": 8,
+              "rates_hz": [
+                44100,
+                48000
+              ]
+            },
+            {
+              "codec": "ac3",
+              "max_channels": 6,
+              "rates_hz": [
+                32000,
+                44100,
+                48000
+              ],
+              "max_bitrate_kbps": 640
+            },
+            {
+              "codec": "dts",
+              "max_channels": 6,
+              "rates_hz": [
+                44100,
+                48000,
+                88200,
+                96000
+              ],
+              "max_bitrate_kbps": 1536
+            },
+            {
+              "codec": "dts_hd",
+              "max_channels": 8,
+              "rates_hz": [
+                44100,
+                48000,
+                88200,
+                96000,
+                176400,
+                192000
+              ],
+              "flags": [
+                "needs_hbr"
+              ]
+            },
+            {
+              "codec": "lpcm",
+              "max_channels": 8,
+              "rates_hz": [
+                32000,
+                44100,
+                48000,
+                88200,
+                96000,
+                176400,
+                192000
+              ],
+              "bit_depths": [
+                16,
+                20,
+                24
+              ]
+            }
+          ],
+          "confidence": "measured",
+          "provenance": {
+            "layer": "sink_chain",
+            "source": {
+              "kind": "api",
+              "api": "SetupAPI",
+              "call": "Device Parameters\\EDID"
+            },
+            "read_at_ms": 1798070400000
+          }
+        },
+        "speaker_allocation": {
+          "state": "unknown",
+          "reason": "not_exposed",
+          "detail": "the sink states no speaker allocation"
+        },
+        "sync_delay_ms": {
+          "state": "unknown",
+          "reason": "not_exposed",
+          "detail": "the driver states no audio latency"
+        },
+        "downstream": {
+          "state": "unknown",
+          "reason": "not_exposed",
+          "detail": "Windows has no CEC API, so devices behind the sink aren't visible"
+        },
+        "link": {
+          "state": "known",
+          "value": {
+            "connection": "hdmi",
+            "physical_address": 8192,
+            "max_tmds_mhz": 600,
+            "supports_ai": false
+          },
+          "confidence": "measured",
+          "provenance": {
+            "layer": "sink_chain",
+            "source": {
+              "kind": "api",
+              "api": "SetupAPI",
+              "call": "Device Parameters\\EDID"
+            },
+            "read_at_ms": 1798070400000
+          }
+        }
+      },
+      "sink_presence": {
+        "present": {
+          "state": "known",
+          "value": true,
+          "confidence": "measured",
+          "provenance": {
+            "layer": "sink_chain",
+            "source": {
+              "kind": "api",
+              "api": "WASAPI",
+              "call": "IKsJackDescription"
+            },
+            "read_at_ms": 1798070400000
+          }
+        },
+        "eld_valid": {
+          "state": "unknown",
+          "reason": "not_exposed",
+          "detail": "Windows has no ELD; the sink record comes from the monitor's EDID"
+        }
+      },
+      "layers": [
+        {
+          "layer": "sink_chain",
+          "availability": {
+            "state": "read"
+          },
+          "caps": {
+            "rates": {
+              "state": "known",
+              "value": {
+                "kind": "discrete",
+                "rates_hz": [
+                  32000,
+                  44100,
+                  48000,
+                  88200,
+                  96000,
+                  176400,
+                  192000
+                ]
+              },
+              "confidence": "measured",
+              "provenance": {
+                "layer": "sink_chain",
+                "source": {
+                  "kind": "api",
+                  "api": "SetupAPI",
+                  "call": "Device Parameters\\EDID"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "channels": {
+              "state": "known",
+              "value": {
+                "min": 2,
+                "max": 8
+              },
+              "confidence": "measured",
+              "provenance": {
+                "layer": "sink_chain",
+                "source": {
+                  "kind": "api",
+                  "api": "SetupAPI",
+                  "call": "Device Parameters\\EDID"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "passthrough": {
+              "state": "known",
+              "value": [
+                {
+                  "codec": "eac3",
+                  "max_channels": 8,
+                  "rates_hz": [
+                    44100,
+                    48000
+                  ]
+                },
+                {
+                  "codec": "ac3",
+                  "max_channels": 6,
+                  "rates_hz": [
+                    32000,
+                    44100,
+                    48000
+                  ],
+                  "max_bitrate_kbps": 640
+                },
+                {
+                  "codec": "dts",
+                  "max_channels": 6,
+                  "rates_hz": [
+                    44100,
+                    48000,
+                    88200,
+                    96000
+                  ],
+                  "max_bitrate_kbps": 1536
+                },
+                {
+                  "codec": "dts_hd",
+                  "max_channels": 8,
+                  "rates_hz": [
+                    44100,
+                    48000,
+                    88200,
+                    96000,
+                    176400,
+                    192000
+                  ],
+                  "flags": [
+                    "needs_hbr"
+                  ]
+                }
+              ],
+              "confidence": "measured",
+              "provenance": {
+                "layer": "sink_chain",
+                "source": {
+                  "kind": "api",
+                  "api": "SetupAPI",
+                  "call": "Device Parameters\\EDID"
+                },
+                "read_at_ms": 1798070400000
+              }
+            }
+          }
+        },
+        {
+          "layer": "host_hardware",
+          "availability": {
+            "state": "read"
+          },
+          "caps": {}
+        },
+        {
+          "layer": "kernel_driver",
+          "availability": {
+            "state": "read"
+          },
+          "caps": {
+            "sample_formats": {
+              "state": "known",
+              "value": [
+                "s16_le",
+                "s24_le"
+              ],
+              "confidence": "measured",
+              "provenance": {
+                "layer": "kernel_driver",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (exclusive)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "rates": {
+              "state": "known",
+              "value": {
+                "kind": "discrete",
+                "rates_hz": [
+                  32000,
+                  44100,
+                  48000,
+                  88200,
+                  96000,
+                  176400,
+                  192000
+                ]
+              },
+              "confidence": "measured",
+              "provenance": {
+                "layer": "kernel_driver",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (exclusive)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "channels": {
+              "state": "known",
+              "value": {
+                "min": 2,
+                "max": 8
+              },
+              "confidence": "measured",
+              "provenance": {
+                "layer": "kernel_driver",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (exclusive)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "channel_maps": {
+              "state": "known",
+              "value": [
+                {
+                  "positions": [
+                    "fl",
+                    "fr"
+                  ]
+                },
+                {
+                  "positions": [
+                    "fl",
+                    "fr",
+                    "fc",
+                    "lfe",
+                    "sl",
+                    "sr"
+                  ]
+                },
+                {
+                  "positions": [
+                    "fl",
+                    "fr",
+                    "fc",
+                    "lfe",
+                    "rl",
+                    "rr",
+                    "sl",
+                    "sr"
+                  ]
+                }
+              ],
+              "confidence": "measured",
+              "provenance": {
+                "layer": "kernel_driver",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (exclusive)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "passthrough": {
+              "state": "known",
+              "value": [
+                {
+                  "codec": "ac3",
+                  "max_channels": 6,
+                  "rates_hz": [
+                    48000
+                  ]
+                },
+                {
+                  "codec": "dts",
+                  "max_channels": 6,
+                  "rates_hz": [
+                    48000
+                  ]
+                },
+                {
+                  "codec": "eac3",
+                  "max_channels": 8,
+                  "rates_hz": [
+                    48000
+                  ]
+                },
+                {
+                  "codec": "dts_hd",
+                  "max_channels": 8,
+                  "rates_hz": [
+                    96000
+                  ],
+                  "flags": [
+                    "needs_hbr"
+                  ]
+                }
+              ],
+              "confidence": "measured",
+              "provenance": {
+                "layer": "kernel_driver",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (exclusive)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "direct_access": {
+              "state": "known",
+              "value": true,
+              "confidence": "measured",
+              "provenance": {
+                "layer": "kernel_driver",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (exclusive)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            }
+          }
+        },
+        {
+          "layer": "alsa_userspace",
+          "availability": {
+            "state": "unknown",
+            "reason": "not_exposed",
+            "detail": "Windows has no ALSA layer"
+          },
+          "caps": {}
+        },
+        {
+          "layer": "sound_server",
+          "availability": {
+            "state": "read"
+          },
+          "caps": {
+            "sample_formats": {
+              "state": "known",
+              "value": [
+                "s16_le",
+                "s24_le",
+                "s32_le",
+                "f32_le"
+              ],
+              "confidence": "measured",
+              "provenance": {
+                "layer": "sound_server",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (shared)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "rates": {
+              "state": "known",
+              "value": {
+                "kind": "discrete",
+                "rates_hz": [
+                  48000
+                ]
+              },
+              "confidence": "measured",
+              "provenance": {
+                "layer": "sound_server",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (shared)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "channels": {
+              "state": "known",
+              "value": {
+                "min": 2,
+                "max": 2
+              },
+              "confidence": "measured",
+              "provenance": {
+                "layer": "sound_server",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (shared)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "channel_maps": {
+              "state": "known",
+              "value": [
+                {
+                  "positions": [
+                    "fl",
+                    "fr"
+                  ]
+                }
+              ],
+              "confidence": "measured",
+              "provenance": {
+                "layer": "sound_server",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (shared)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "direct_access": {
+              "state": "known",
+              "value": false,
+              "confidence": "measured",
+              "provenance": {
+                "layer": "sound_server",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (shared)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            }
+          }
+        },
+        {
+          "layer": "wireless",
+          "availability": {
+            "state": "unknown",
+            "reason": "not_exposed",
+            "detail": "not a wireless endpoint"
+          },
+          "caps": {}
+        }
+      ],
+      "effective": [
+        {
+          "access_path": "wasapi_shared",
+          "availability": {
+            "state": "partial"
+          },
+          "caps": {
+            "sample_formats": {
+              "state": "known",
+              "value": [
+                "s16_le",
+                "s24_le"
+              ],
+              "confidence": "inferred",
+              "provenance": {
+                "layer": "environment",
+                "source": {
+                  "kind": "derived",
+                  "from": "intersection of the path's layers"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "rates": {
+              "state": "known",
+              "value": {
+                "kind": "discrete",
+                "rates_hz": [
+                  48000
+                ]
+              },
+              "confidence": "inferred",
+              "provenance": {
+                "layer": "environment",
+                "source": {
+                  "kind": "derived",
+                  "from": "intersection of the path's layers"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "channels": {
+              "state": "known",
+              "value": {
+                "min": 2,
+                "max": 2
+              },
+              "confidence": "inferred",
+              "provenance": {
+                "layer": "environment",
+                "source": {
+                  "kind": "derived",
+                  "from": "intersection of the path's layers"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "passthrough": {
+              "state": "known",
+              "value": [
+                {
+                  "codec": "eac3",
+                  "max_channels": 8,
+                  "rates_hz": [
+                    44100,
+                    48000
+                  ]
+                },
+                {
+                  "codec": "ac3",
+                  "max_channels": 6,
+                  "rates_hz": [
+                    32000,
+                    44100,
+                    48000
+                  ],
+                  "max_bitrate_kbps": 640
+                },
+                {
+                  "codec": "dts",
+                  "max_channels": 6,
+                  "rates_hz": [
+                    44100,
+                    48000,
+                    88200,
+                    96000
+                  ],
+                  "max_bitrate_kbps": 1536
+                },
+                {
+                  "codec": "dts_hd",
+                  "max_channels": 8,
+                  "rates_hz": [
+                    44100,
+                    48000,
+                    88200,
+                    96000,
+                    176400,
+                    192000
+                  ],
+                  "flags": [
+                    "needs_hbr"
+                  ]
+                }
+              ],
+              "confidence": "inferred",
+              "provenance": {
+                "layer": "environment",
+                "source": {
+                  "kind": "derived",
+                  "from": "intersection of the path's layers"
+                },
+                "read_at_ms": 1798070400000
+              }
+            }
+          },
+          "limited_by": [
+            {
+              "layer": "sound_server",
+              "field": "rates"
+            },
+            {
+              "layer": "sound_server",
+              "field": "channels"
+            }
+          ]
+        },
+        {
+          "access_path": "wasapi_exclusive",
+          "availability": {
+            "state": "partial"
+          },
+          "caps": {
+            "sample_formats": {
+              "state": "known",
+              "value": [
+                "s16_le",
+                "s24_le"
+              ],
+              "confidence": "inferred",
+              "provenance": {
+                "layer": "environment",
+                "source": {
+                  "kind": "derived",
+                  "from": "intersection of the path's layers"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "rates": {
+              "state": "known",
+              "value": {
+                "kind": "discrete",
+                "rates_hz": [
+                  32000,
+                  44100,
+                  48000,
+                  88200,
+                  96000,
+                  176400,
+                  192000
+                ]
+              },
+              "confidence": "inferred",
+              "provenance": {
+                "layer": "environment",
+                "source": {
+                  "kind": "derived",
+                  "from": "intersection of the path's layers"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "channels": {
+              "state": "known",
+              "value": {
+                "min": 2,
+                "max": 8
+              },
+              "confidence": "inferred",
+              "provenance": {
+                "layer": "environment",
+                "source": {
+                  "kind": "derived",
+                  "from": "intersection of the path's layers"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "passthrough": {
+              "state": "known",
+              "value": [
+                {
+                  "codec": "eac3",
+                  "max_channels": 8,
+                  "rates_hz": [
+                    44100,
+                    48000
+                  ]
+                },
+                {
+                  "codec": "ac3",
+                  "max_channels": 6,
+                  "rates_hz": [
+                    32000,
+                    44100,
+                    48000
+                  ],
+                  "max_bitrate_kbps": 640
+                },
+                {
+                  "codec": "dts",
+                  "max_channels": 6,
+                  "rates_hz": [
+                    44100,
+                    48000,
+                    88200,
+                    96000
+                  ],
+                  "max_bitrate_kbps": 1536
+                },
+                {
+                  "codec": "dts_hd",
+                  "max_channels": 8,
+                  "rates_hz": [
+                    44100,
+                    48000,
+                    88200,
+                    96000,
+                    176400,
+                    192000
+                  ],
+                  "flags": [
+                    "needs_hbr"
+                  ]
+                }
+              ],
+              "confidence": "inferred",
+              "provenance": {
+                "layer": "environment",
+                "source": {
+                  "kind": "derived",
+                  "from": "intersection of the path's layers"
+                },
+                "read_at_ms": 1798070400000
+              }
+            }
+          }
+        }
+      ],
+      "paths": [
+        {
+          "access_path": "wasapi_shared",
+          "hops": [
+            {
+              "kind": "application",
+              "label": "application",
+              "format": {
+                "state": "known",
+                "value": {
+                  "codec": "lpcm",
+                  "rate_hz": 48000,
+                  "channels": 2
+                },
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "bitrate_bps": {
+                "state": "known",
+                "value": 2304000,
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "ceiling_bps": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "latency_us": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              }
+            },
+            {
+              "kind": "sound_server",
+              "label": "WindowsAudio",
+              "format": {
+                "state": "known",
+                "value": {
+                  "codec": "lpcm",
+                  "rate_hz": 48000,
+                  "channels": 2
+                },
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "bitrate_bps": {
+                "state": "known",
+                "value": 2304000,
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "ceiling_bps": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "latency_us": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "losses": [
+                {
+                  "kind": "resample",
+                  "detail": "the server's rates don't cover the hardware's"
+                },
+                {
+                  "kind": "downmix",
+                  "detail": "the server's profile carries fewer channels"
+                }
+              ]
+            },
+            {
+              "kind": "driver_host",
+              "label": "hdmidp",
+              "format": {
+                "state": "known",
+                "value": {
+                  "codec": "lpcm",
+                  "rate_hz": 48000,
+                  "channels": 2
+                },
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "bitrate_bps": {
+                "state": "known",
+                "value": 2304000,
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "ceiling_bps": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "latency_us": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              }
+            },
+            {
+              "kind": "link",
+              "label": "hdmi",
+              "format": {
+                "state": "known",
+                "value": {
+                  "codec": "lpcm",
+                  "rate_hz": 48000,
+                  "channels": 2
+                },
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "bitrate_bps": {
+                "state": "known",
+                "value": 2304000,
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "ceiling_bps": {
+                "state": "known",
+                "value": 36864000,
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "latency_us": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              }
+            },
+            {
+              "kind": "sink",
+              "label": "HISENSE",
+              "format": {
+                "state": "known",
+                "value": {
+                  "codec": "lpcm",
+                  "rate_hz": 48000,
+                  "channels": 2
+                },
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "bitrate_bps": {
+                "state": "known",
+                "value": 2304000,
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "ceiling_bps": {
+                "state": "known",
+                "value": 36864000,
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "latency_us": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              }
+            }
+          ],
+          "bottleneck": 1,
+          "latency_us": {
+            "state": "unknown",
+            "reason": "not_exposed",
+            "detail": "no hop states its latency"
+          }
+        },
+        {
+          "access_path": "wasapi_exclusive",
+          "hops": [
+            {
+              "kind": "application",
+              "label": "application",
+              "format": {
+                "state": "known",
+                "value": {
+                  "codec": "lpcm",
+                  "rate_hz": 192000,
+                  "channels": 8
+                },
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "bitrate_bps": {
+                "state": "known",
+                "value": 36864000,
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "ceiling_bps": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "latency_us": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              }
+            },
+            {
+              "kind": "driver_host",
+              "label": "hdmidp",
+              "format": {
+                "state": "known",
+                "value": {
+                  "codec": "lpcm",
+                  "rate_hz": 192000,
+                  "channels": 8
+                },
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "bitrate_bps": {
+                "state": "known",
+                "value": 36864000,
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "ceiling_bps": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "latency_us": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              }
+            },
+            {
+              "kind": "link",
+              "label": "hdmi",
+              "format": {
+                "state": "known",
+                "value": {
+                  "codec": "lpcm",
+                  "rate_hz": 192000,
+                  "channels": 8
+                },
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "bitrate_bps": {
+                "state": "known",
+                "value": 36864000,
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "ceiling_bps": {
+                "state": "known",
+                "value": 36864000,
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "latency_us": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              }
+            },
+            {
+              "kind": "sink",
+              "label": "HISENSE",
+              "format": {
+                "state": "known",
+                "value": {
+                  "codec": "lpcm",
+                  "rate_hz": 192000,
+                  "channels": 8
+                },
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "bitrate_bps": {
+                "state": "known",
+                "value": 36864000,
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "ceiling_bps": {
+                "state": "known",
+                "value": 36864000,
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "latency_us": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              }
+            }
+          ],
+          "latency_us": {
+            "state": "unknown",
+            "reason": "not_exposed",
+            "detail": "no hop states its latency"
+          }
+        }
+      ]
+    },
+    {
+      "id": "wasapi:{0.0.0.00000000}.{00000000-0000-4000-8000-000000000012}",
+      "class": "hardware",
+      "direction": "playback",
+      "transport": {
+        "state": "known",
+        "value": "hdmi_dp",
+        "confidence": "measured",
+        "provenance": {
+          "layer": "kernel_driver",
+          "source": {
+            "kind": "api",
+            "api": "WASAPI",
+            "call": "IPropertyStore (PKEY_AudioEndpoint_FormFactor)"
+          },
+          "read_at_ms": 1798070400000
+        }
+      },
+      "name": {
+        "state": "known",
+        "value": {
+          "plain": "Digital Output (NVIDIA High Definition Audio)"
+        },
+        "confidence": "measured",
+        "provenance": {
+          "layer": "sound_server",
+          "source": {
+            "kind": "api",
+            "api": "WASAPI",
+            "call": "IPropertyStore (PKEY_Device_FriendlyName)"
+          },
+          "read_at_ms": 1798070400000
+        }
+      },
+      "correlation": [
+        {
+          "id": {
+            "kind": "mm_device",
+            "id": "{0.0.0.00000000}.{00000000-0000-4000-8000-000000000012}"
+          },
+          "confidence": "measured"
+        },
+        {
+          "id": {
+            "kind": "pnp_device",
+            "instance_id": {
+              "kind": "serial",
+              "redacted": "sha256:d5c5f1e49d4ec050"
+            }
+          },
+          "confidence": "measured"
+        }
+      ],
+      "sink_presence": {
+        "present": {
+          "state": "known",
+          "value": false,
+          "confidence": "measured",
+          "provenance": {
+            "layer": "sink_chain",
+            "source": {
+              "kind": "api",
+              "api": "WASAPI",
+              "call": "IKsJackDescription"
+            },
+            "read_at_ms": 1798070400000
+          }
+        },
+        "eld_valid": {
+          "state": "unknown",
+          "reason": "not_exposed",
+          "detail": "Windows has no ELD; the sink record comes from the monitor's EDID"
+        }
+      },
+      "layers": [
+        {
+          "layer": "sink_chain",
+          "availability": {
+            "state": "unknown",
+            "reason": "not_exposed",
+            "detail": "nothing is connected to the output"
+          },
+          "caps": {}
+        },
+        {
+          "layer": "host_hardware",
+          "availability": {
+            "state": "read"
+          },
+          "caps": {}
+        },
+        {
+          "layer": "kernel_driver",
+          "availability": {
+            "state": "unknown",
+            "reason": "not_exposed",
+            "detail": "nothing is plugged into the endpoint's jack"
+          },
+          "caps": {}
+        },
+        {
+          "layer": "alsa_userspace",
+          "availability": {
+            "state": "unknown",
+            "reason": "not_exposed",
+            "detail": "Windows has no ALSA layer"
+          },
+          "caps": {}
+        },
+        {
+          "layer": "sound_server",
+          "availability": {
+            "state": "unknown",
+            "reason": "not_exposed",
+            "detail": "nothing is plugged into the endpoint's jack"
+          },
+          "caps": {}
+        },
+        {
+          "layer": "wireless",
+          "availability": {
+            "state": "unknown",
+            "reason": "not_exposed",
+            "detail": "not a wireless endpoint"
+          },
+          "caps": {}
+        }
+      ],
+      "effective": [
+        {
+          "access_path": "wasapi_shared",
+          "availability": {
+            "state": "partial"
+          },
+          "caps": {}
+        },
+        {
+          "access_path": "wasapi_exclusive",
+          "availability": {
+            "state": "partial"
+          },
+          "caps": {}
+        }
+      ],
+      "paths": [
+        {
+          "access_path": "wasapi_shared",
+          "hops": [
+            {
+              "kind": "application",
+              "label": "application",
+              "format": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "bitrate_bps": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "ceiling_bps": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "latency_us": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              }
+            },
+            {
+              "kind": "sound_server",
+              "label": "WindowsAudio",
+              "format": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "bitrate_bps": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "ceiling_bps": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "latency_us": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              }
+            },
+            {
+              "kind": "driver_host",
+              "label": "hdmidp",
+              "format": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "bitrate_bps": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "ceiling_bps": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "latency_us": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              }
+            }
+          ],
+          "latency_us": {
+            "state": "unknown",
+            "reason": "not_exposed",
+            "detail": "no hop states its latency"
+          }
+        },
+        {
+          "access_path": "wasapi_exclusive",
+          "hops": [
+            {
+              "kind": "application",
+              "label": "application",
+              "format": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "bitrate_bps": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "ceiling_bps": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "latency_us": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              }
+            },
+            {
+              "kind": "driver_host",
+              "label": "hdmidp",
+              "format": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "bitrate_bps": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "ceiling_bps": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "latency_us": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              }
+            }
+          ],
+          "latency_us": {
+            "state": "unknown",
+            "reason": "not_exposed",
+            "detail": "no hop states its latency"
+          }
+        }
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "code": "SINK_DOWNSTREAM_UNKNOWN",
+      "severity": "info",
+      "endpoint": "wasapi:{0.0.0.00000000}.{00000000-0000-4000-8000-000000000011}",
+      "access_path": "wasapi_shared",
+      "hop": "sink_chain",
+      "evidence": [
+        {
+          "label": "e.sink.earc_likely",
+          "value": true,
+          "provenance": {
+            "layer": "sink_chain",
+            "source": {
+              "kind": "derived",
+              "from": "rule engine facts"
+            },
+            "read_at_ms": 1798070400000
+          }
+        },
+        {
+          "label": "e.sink.codecs",
+          "value": [
+            "eac3",
+            "ac3",
+            "dts",
+            "dts_hd",
+            "lpcm"
+          ],
+          "provenance": {
+            "layer": "sink_chain",
+            "source": {
+              "kind": "api",
+              "api": "SetupAPI",
+              "call": "Device Parameters\\EDID"
+            },
+            "read_at_ms": 1798070400000
+          }
+        }
+      ],
+      "confidence": "inferred",
+      "hint": {
+        "text": "The display seems to pass audio on to a receiver or soundbar (ARC/eARC), but nothing behind it can be identified without CEC. Formats the display lists may not all reach that device."
+      }
+    }
+  ]
+}

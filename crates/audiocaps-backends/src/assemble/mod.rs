@@ -17,7 +17,7 @@ use audiocaps_parse::procfs::{CardEntry, StreamDirection, UsbStream};
 
 use crate::alsa::dump::{ControlDump, HwRanges, NotOpened, PcmResult, StreamDir};
 mod server;
-mod sink;
+pub(crate) mod sink;
 mod wireless;
 
 use crate::probe::{Found, Kind, PROC_PCM, Results, ServerResult};

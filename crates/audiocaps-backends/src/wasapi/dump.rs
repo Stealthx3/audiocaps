@@ -241,7 +241,7 @@ pub struct JackDump {
     pub channel_mapping: u32,
     /// `Color` (0x00RRGGBB).
     pub color: u32,
-    /// `ConnectionType` (`EPcxConnectionType`: 9 is `eConnTypeOtherDigital`, used for HDMI/DP).
+    /// `ConnectionType` (`EPcxConnectionType`: 6 is `eConnTypeOtherDigital`, used for HDMI/DP).
     pub connection_type: u32,
     /// `GeoLocation` (`EPcxGeoLocation`).
     pub geo_location: u32,

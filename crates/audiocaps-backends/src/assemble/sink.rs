@@ -66,7 +66,7 @@ pub(crate) fn jack_pcm(name: &str) -> Option<u32> {
 }
 
 /// Speaker positions per CTA-861 speaker allocation bit.
-fn speakers(mask: u16) -> Vec<Speaker> {
+pub(crate) fn speakers(mask: u16) -> Vec<Speaker> {
     use Speaker::*;
     let table: [&[Speaker]; 11] = [
         &[Fl, Fr],
@@ -103,7 +103,7 @@ fn text_capability(s: &audiocaps_parse::eld::EldTextSad) -> CodecCapability {
 }
 
 /// The 32-bit numeric serial and the serial descriptor of an EDID, when not zeroed or redacted.
-fn edid_serial(raw: &[u8]) -> Option<String> {
+pub(crate) fn edid_serial(raw: &[u8]) -> Option<String> {
     let mut parts = vec![];
     if raw.len() >= 16 {
         let n = u32::from_le_bytes([raw[12], raw[13], raw[14], raw[15]]);

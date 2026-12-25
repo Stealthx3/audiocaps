@@ -29,8 +29,13 @@ within v1).
   `host_hardware` the adapter's PnP identity. `alsa_userspace` is `unknown`, because Windows has none.
   Effective sets and path reports cover `wasapi_shared` and `wasapi_exclusive`. The audio engine is a
   `windows_audio` server, with its default endpoints. The environment gives the Windows build and
-  AppContainer. The HDMI/DP sink chain is still `unknown` (`not_implemented`, WS3 11.5). Active probes and
-  the software codec check report `not_implemented` on Windows.
+  AppContainer. Active probes and the software codec check report `not_implemented` on Windows.
+- Windows: the HDMI/DP sink chain. The sink record comes from a monitor's EDID (SetupAPI), joined to the
+  endpoint by the driver's `KSJACK_SINK_INFORMATION`. The join is `measured` on an exact match and
+  `inferred` for a single audio EDID without sink information; anything else is `unknown` with the
+  reason. `sink_presence.present` comes from the jack. `eld_valid` and devices behind the sink are
+  `unknown` (no ELD, no CEC on Windows). Quirks apply as on Linux. There's a checklist for real hardware
+  in `docs/WINDOWS-HARDWARE-CHECKLIST.md`.
 
 ## [1.1.3] - 2026-12-24
 

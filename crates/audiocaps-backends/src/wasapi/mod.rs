@@ -12,6 +12,7 @@ pub mod dump;
 #[cfg(windows)]
 pub mod live;
 pub mod matrix;
+pub(crate) mod sink;
 pub mod wave;
 
 /// Whether a probe of `root` goes through this backend: the live system on Windows, or a fixture

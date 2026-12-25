@@ -5,8 +5,8 @@
 //!
 //! The layer map: `kernel_driver` holds what the driver accepts in exclusive mode, `sound_server`
 //! what the Windows audio engine accepts in shared mode (and its mix format), `host_hardware` the
-//! adapter's PnP identity. `alsa_userspace` doesn't exist on Windows. The HDMI/DP `sink_chain` comes
-//! with 11.5; until then it says so. Nothing is guessed: a value the dump doesn't hold is `unknown`
+//! adapter's PnP identity. `alsa_userspace` doesn't exist on Windows. The HDMI/DP `sink_chain` is
+//! [`super::sink`]. Nothing is guessed: a value the dump doesn't hold is `unknown`
 //! with the reason.
 
 use std::collections::BTreeSet;
@@ -82,7 +82,16 @@ fn unknown(reason: UnknownReason, detail: &str) -> Availability {
 }
 
 /// Assembles the parts in `scope` from what the backend read.
-pub(crate) fn assemble(read: &Read, scope: &ProbeScope, now: u64) -> Parts {
+/// What the sink chain needs besides the dump.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct SinkInputs<'a> {
+    /// Quirk data, loaded when the sink chain is in scope.
+    pub quirks: Option<&'a audiocaps_rules::quirks::QuirkSet>,
+    /// The application asked for CEC (Windows has none; it says so).
+    pub cec: bool,
+}
+
+pub(crate) fn assemble(read: &Read, scope: &ProbeScope, now: u64, sink: SinkInputs<'_>) -> Parts {
     let (dump, live) = match read {
         Read::Dump { dump, live } => (dump.as_ref(), *live),
         Read::Unknown { reason, detail } => {
@@ -106,7 +115,7 @@ pub(crate) fn assemble(read: &Read, scope: &ProbeScope, now: u64) -> Parts {
     let mut endpoints: Vec<Endpoint> = dump
         .endpoints
         .iter()
-        .filter_map(|e| endpoint(dump, e, scope, now))
+        .filter_map(|e| endpoint(dump, e, scope, now, sink))
         .collect();
     endpoints.sort_by(|a, b| a.id.cmp(&b.id));
     parts.endpoints = endpoints;
@@ -131,10 +140,15 @@ fn system_layers(dump: &WasapiDump, scope: &ProbeScope) -> Vec<SystemLayer> {
                     unknown(UnknownReason::NotExposed, "Windows has no ALSA layer")
                 }
                 LayerKind::Environment => Availability::Read,
-                LayerKind::SinkChain => unknown(
-                    UnknownReason::NotImplemented,
-                    "the Windows sink chain (EDID via SetupAPI) comes with WS3 11.5",
-                ),
+                LayerKind::SinkChain
+                    if dump.monitors.iter().all(|m| m.edid_hex.is_none())
+                        && dump.endpoints.iter().all(|e| e.sink.is_none()) =>
+                {
+                    unknown(
+                        UnknownReason::NotExposed,
+                        "no monitor EDID and no sink information from any driver",
+                    )
+                }
                 _ if failed => unknown(UnknownReason::ReadError, &dump.errors.join("; ")),
                 _ => Availability::Read,
             },
@@ -170,7 +184,13 @@ fn class_and_transport(e: &EndpointDump) -> (EndpointClass, Transport) {
     (class, transport)
 }
 
-fn endpoint(dump: &WasapiDump, e: &EndpointDump, scope: &ProbeScope, now: u64) -> Option<Endpoint> {
+fn endpoint(
+    dump: &WasapiDump,
+    e: &EndpointDump,
+    scope: &ProbeScope,
+    now: u64,
+    sink_in: SinkInputs<'_>,
+) -> Option<Endpoint> {
     let id = EndpointId(format!("{ID_PREFIX}{}", e.id));
     let direction = match e.flow {
         Flow::Render => Direction::Playback,
@@ -222,26 +242,37 @@ fn endpoint(dump: &WasapiDump, e: &EndpointDump, scope: &ProbeScope, now: u64) -
                 ),
             )
         });
+    let hdmi_out =
+        direction == Direction::Playback && matches!(transport.known(), Some(Transport::HdmiDp));
+    let mut sink_view = (hdmi_out && scope.layers.includes(&LayerKind::SinkChain))
+        .then(|| super::sink::view(dump, e, scope, sink_in.quirks, sink_in.cec, now));
+    let mut sink_record = None;
+    let mut sink_presence = None;
+    if let Some(v) = sink_view.as_mut() {
+        if scope.fields.includes(&FieldGroup::Sink) {
+            sink_record = v.record.take();
+            sink_presence = v.presence.take();
+        }
+        if identity && let Some(c) = v.correlation.take() {
+            correlation.push(c);
+        }
+    }
     let mut layers = vec![];
     for &layer in LayerKind::ALL
         .iter()
         .filter(|l| scope.layers.includes(l) && **l != LayerKind::Environment)
     {
         layers.push(match layer {
-            LayerKind::SinkChain => plain(
-                layer,
-                if matches!(transport.known(), Some(Transport::HdmiDp)) {
-                    unknown(
-                        UnknownReason::NotImplemented,
-                        "the Windows sink chain (EDID via SetupAPI) comes with WS3 11.5",
-                    )
-                } else {
+            LayerKind::SinkChain => match sink_view.take() {
+                Some(v) => v.layer,
+                None => plain(
+                    layer,
                     unknown(
                         UnknownReason::NotExposed,
                         "only HDMI/DP outputs have a sink chain",
-                    )
-                },
-            ),
+                    ),
+                ),
+            },
             LayerKind::HostHardware => host_layer(e),
             LayerKind::KernelDriver => driver_layer(e, scope, now),
             LayerKind::AlsaUserspace => plain(
@@ -263,7 +294,6 @@ fn endpoint(dump: &WasapiDump, e: &EndpointDump, scope: &ProbeScope, now: u64) -
             LayerKind::Environment => unreachable!("filtered above"),
         });
     }
-    let _ = dump;
     Some(Endpoint {
         id,
         class,
@@ -271,8 +301,8 @@ fn endpoint(dump: &WasapiDump, e: &EndpointDump, scope: &ProbeScope, now: u64) -
         transport,
         name,
         correlation,
-        sink: None,
-        sink_presence: None,
+        sink: sink_record,
+        sink_presence,
         active_probe: None,
         midi: None,
         layers,

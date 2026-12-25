@@ -36,8 +36,8 @@
       "layer": "sink_chain",
       "availability": {
         "state": "unknown",
-        "reason": "not_implemented",
-        "detail": "the Windows sink chain (EDID via SetupAPI) comes with WS3 11.5"
+        "reason": "not_exposed",
+        "detail": "no monitor EDID and no sink information from any driver"
       }
     },
     {
