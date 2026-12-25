@@ -29,3 +29,4 @@
 - 2026-12-25 · claude-code · REL-1.2 test bundle · lab: win11dev via win11-dev.sh up (2 IceSuite guests running, 76 GB available)
 - 2026-12-25 · claude-code · REL-1.2 test bundle · guest run passed (menu-label bug fixed); win11dev shut down
 - 2026-12-25 · claude-code · REL-1.2 · zip paths fixed in package-windows.ps1 and the VC++ runtime documented (PR on the release branch)
+- 2026-12-25 · claude-code · REL-1.2 · a verified copy of CI run 51716275207's Windows zip kept outside the repository; release step 1 names it

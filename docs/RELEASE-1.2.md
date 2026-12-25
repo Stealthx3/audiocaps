@@ -79,6 +79,9 @@ binaries from the CI run of the test build: run 51716275207 (commit `2231aac`), 
 1. Fetch the artifact into a new empty folder: `gh run download 51716275207 --repo Stealthx3/audiocaps -D tested`.
    Check the inner zip against its `.sha256`
    (`f109a4b5d9949f74f8d55d2be31fd47411ca51fccee9adaeba86b7c74eb8d208`), then extract it.
+   GitHub keeps the artifact until 25 Mar 2027. If the run's artifact has expired, use the copy kept in the
+   IceSuite folder at `testing/audiocaps-1.2/ci-artifact-51716275207/` (the zip and its `.sha256`, verified on
+   25 Dec 2026) and check the same hashes.
 2. Verify the three binaries' SHA-256 before using them; stop if any differs:
 
    | File in the tested zip | SHA-256 |
