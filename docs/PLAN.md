@@ -100,4 +100,4 @@ Open items (not phase tasks):
 - [x] **11.6** Watch via `IMMNotificationClient`; `ac_watch_fd` event handle in dispatch mode
 - [x] **11.7** Capture on Windows, CLI, `audiocaps.dll` and the C example built with MSVC; consumer docs for Windows
 - [x] **11.8** Hardware checklist for a real receiver and TV (`docs/WINDOWS-HARDWARE-CHECKLIST.md`)
-- [ ] **11.9** Gate: fmt, clippy, tests and cargo-deny clean on Linux and Windows; CI green on both; in the Windows 11 lab guest the CLI and C example run, endpoints and formats match the Sound control panel, and playing audio isn't disturbed; Linux goldens unchanged; HDMI covered by fixtures only, with no hardware claim
+- [x] **11.9** Gate: fmt, clippy, tests and cargo-deny clean on Linux and Windows; CI green on both; in the Windows 11 lab guest the CLI and C example run, endpoints and formats match the Sound control panel, and playing audio isn't disturbed; Linux goldens unchanged; HDMI covered by fixtures only, with no hardware claim
