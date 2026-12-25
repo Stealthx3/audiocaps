@@ -56,6 +56,8 @@ pub enum Backend {
     Codecs,
     /// Active probe (opt-in).
     Active,
+    /// WASAPI: endpoints, the format matrix, topology (Windows).
+    Wasapi,
 }
 
 /// Probe options.
@@ -191,6 +193,7 @@ impl ProbeOptions {
             Backend::Cec,
             Backend::Codecs,
             Backend::Active,
+            Backend::Wasapi,
         ]
         .iter()
         .filter(|b| **b != Backend::Cec || self.cec)

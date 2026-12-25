@@ -52,6 +52,10 @@ fn views(e: &Endpoint) -> Vec<&audiocaps_model::ServerView> {
 /// The access paths an endpoint can be reached by.
 pub fn access_paths(e: &Endpoint) -> Vec<AccessPath> {
     let mut v = vec![];
+    // Windows endpoints: through the audio engine, or straight to the driver.
+    if e.id.0.starts_with("wasapi:") {
+        return vec![AccessPath::WasapiShared, AccessPath::WasapiExclusive];
+    }
     if e.id.0.starts_with("alsa:card") && e.id.0.contains("/pcm") {
         v.push(AccessPath::AlsaDirect);
     }
@@ -206,9 +210,24 @@ pub fn carrier_set(e: &Endpoint, path: AccessPath, s: &Snapshot) -> EffectiveSet
 
 fn effective(e: &Endpoint, path: AccessPath, s: &Snapshot) -> (EffectiveSet, Acc) {
     let mut acc = Acc::default();
-    let server_path = path != AccessPath::AlsaDirect;
+    let server_path = !matches!(path, AccessPath::AlsaDirect | AccessPath::WasapiExclusive);
     let hdmi = matches!(e.transport.known(), Some(Transport::HdmiDp));
-    let order: &[LayerKind] = if server_path {
+    // Windows: the driver's exclusive-mode formats sit in the kernel driver layer, the audio
+    // engine's in the sound server layer.
+    let order: &[LayerKind] = if path == AccessPath::WasapiShared {
+        &[
+            LayerKind::SinkChain,
+            LayerKind::HostHardware,
+            LayerKind::KernelDriver,
+            LayerKind::SoundServer,
+        ]
+    } else if path == AccessPath::WasapiExclusive {
+        &[
+            LayerKind::SinkChain,
+            LayerKind::HostHardware,
+            LayerKind::KernelDriver,
+        ]
+    } else if server_path {
         &[
             LayerKind::SinkChain,
             LayerKind::HostHardware,
@@ -391,11 +410,11 @@ fn report(e: &Endpoint, path: AccessPath, acc: &Acc, s: &Snapshot) -> PathReport
         latency_us: unknown(),
         losses: vec![],
     });
-    if path != AccessPath::AlsaDirect {
-        let api = if path == AccessPath::PipeWire {
-            SoundServer::PipeWire
-        } else {
-            SoundServer::PulseAudio
+    if !matches!(path, AccessPath::AlsaDirect | AccessPath::WasapiExclusive) {
+        let api = match path {
+            AccessPath::PipeWire => SoundServer::PipeWire,
+            AccessPath::WasapiShared => SoundServer::WindowsAudio,
+            _ => SoundServer::PulseAudio,
         };
         let view = views(e).into_iter().find(|v| v.server == api);
         let mut losses = vec![];
@@ -489,15 +508,18 @@ fn report(e: &Endpoint, path: AccessPath, acc: &Acc, s: &Snapshot) -> PathReport
         Some(LayerDetail::Device(d)) => d.device.clone(),
         _ => e.id.0.clone(),
     };
-    hops.push(Hop {
-        kind: HopKind::Alsa,
-        label: device,
-        format: fmt(Codec::Lpcm),
-        bitrate_bps: rate_of(),
-        ceiling_bps: unknown(),
-        latency_us: unknown(),
-        losses: vec![],
-    });
+    // Windows has no ALSA hop: the engine (shared) or the app (exclusive) talks to the driver.
+    if !matches!(path, AccessPath::WasapiShared | AccessPath::WasapiExclusive) {
+        hops.push(Hop {
+            kind: HopKind::Alsa,
+            label: device,
+            format: fmt(Codec::Lpcm),
+            bitrate_bps: rate_of(),
+            ceiling_bps: unknown(),
+            latency_us: unknown(),
+            losses: vec![],
+        });
+    }
     let usb_ceiling = match layer(e, LayerKind::HostHardware).and_then(|l| l.detail.as_ref()) {
         Some(LayerDetail::HostHardware(d)) => d
             .usb_speed

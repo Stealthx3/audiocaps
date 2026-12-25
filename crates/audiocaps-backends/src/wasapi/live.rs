@@ -70,15 +70,44 @@ pub struct ReadOptions {
     pub sink_chain: bool,
     /// Read the adapter's PnP device (host hardware or kernel driver in scope).
     pub hardware: bool,
+    /// With `formats`: take the matrix from the cache only, never asking the endpoint (the probe's
+    /// fast first stage).
+    pub cache_only: bool,
 }
 
 impl ReadOptions {
+    /// What a probe scope needs.
+    pub fn for_scope(scope: &audiocaps_model::ProbeScope) -> Self {
+        use audiocaps_model::{FieldGroup as F, LayerKind as L};
+        let caps_layer =
+            scope.layers.includes(&L::KernelDriver) || scope.layers.includes(&L::SoundServer);
+        let caps_field = [
+            F::Formats,
+            F::Rates,
+            F::Channels,
+            F::ChannelMaps,
+            F::Passthrough,
+            F::DirectAccess,
+        ]
+        .iter()
+        .any(|f| scope.fields.includes(f));
+        Self {
+            formats: caps_layer && caps_field,
+            sink_chain: scope.layers.includes(&L::SinkChain),
+            hardware: scope.layers.includes(&L::HostHardware)
+                || scope.layers.includes(&L::KernelDriver)
+                || scope.fields.includes(&F::Identity),
+            cache_only: false,
+        }
+    }
+
     /// Everything (the capture tool).
     pub fn all() -> Self {
         Self {
             formats: true,
             sink_chain: true,
             hardware: true,
+            cache_only: false,
         }
     }
 }
@@ -262,6 +291,22 @@ fn read_client(device: &IMMDevice, opts: &ReadOptions, e: &mut EndpointDump) {
     if !opts.formats {
         return;
     }
+    // The matrix is about 840 queries per endpoint (seconds), so its answers are kept while the
+    // endpoint's device and mix formats stay the same; a format change or a new device reads again.
+    let key = (e.id.clone(), e.device_format.clone(), e.mix_format.clone());
+    if let Some((shared, exclusive)) = MATRIX_CACHE
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .get(&key)
+        .cloned()
+    {
+        e.shared = shared;
+        e.exclusive = exclusive;
+        return;
+    }
+    if opts.cache_only {
+        return;
+    }
     let lpcm = matrix::lpcm();
     e.shared = lpcm
         .iter()
@@ -272,7 +317,28 @@ fn read_client(device: &IMMDevice, opts: &ReadOptions, e: &mut EndpointDump) {
         .chain(matrix::passthrough().iter())
         .map(|f| ask(&client, AUDCLNT_SHAREMODE_EXCLUSIVE, f))
         .collect();
+    // An exclusive answer of "in use" says nothing lasting about the device: don't keep it.
+    let busy = e
+        .exclusive
+        .iter()
+        .any(|a| matches!(&a.answer, Answer::Error { hresult } if hresult == BUSY));
+    if !busy {
+        MATRIX_CACHE
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(key, (e.shared.clone(), e.exclusive.clone()));
+    }
 }
+
+/// `AUDCLNT_E_DEVICE_IN_USE`.
+const BUSY: &str = "0x8889000A";
+
+type MatrixKey = (String, Option<WaveFormat>, Option<WaveFormat>);
+type MatrixAnswers = (Vec<FormatAnswer>, Vec<FormatAnswer>);
+
+static MATRIX_CACHE: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashMap<MatrixKey, MatrixAnswers>>,
+> = std::sync::LazyLock::new(Default::default);
 
 fn ask(client: &IAudioClient, mode: AUDCLNT_SHAREMODE, f: &WaveFormat) -> FormatAnswer {
     let buf = build_wave_format(f);

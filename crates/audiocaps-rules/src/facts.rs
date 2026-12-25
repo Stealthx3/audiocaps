@@ -657,6 +657,9 @@ pub fn endpoint(e: &Endpoint, previous: Option<&Endpoint>) -> Facts {
 
 /// The access path facts describe: native PipeWire, else PulseAudio, else ALSA direct.
 pub fn preferred_path(e: &Endpoint) -> AccessPath {
+    if e.id.0.starts_with("wasapi:") {
+        return AccessPath::WasapiShared;
+    }
     let apis: Vec<SoundServer> = server_views(e).map(|v| v.server).collect();
     if apis.contains(&SoundServer::PipeWire) {
         AccessPath::PipeWire
