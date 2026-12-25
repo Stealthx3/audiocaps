@@ -11,6 +11,8 @@
 //! - [`server`]: PipeWire and PulseAudio backends (live clients and captured-output parsers).
 //!
 //! - [`bluez`], [`jack`]: BlueZ over D-Bus and JACK (loaded at run time).
+//!
+//! - [`wasapi`]: the Windows backend (WASAPI, device topology, SetupAPI).
 
 pub mod alsa;
 mod assemble;
@@ -28,6 +30,7 @@ mod sandbox;
 pub mod server;
 pub mod servers;
 mod sysfs;
+pub mod wasapi;
 pub mod watch;
 
 pub use probe::{probe, probe_after, probe_with};
