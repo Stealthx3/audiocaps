@@ -8,10 +8,12 @@
 //! - `live` (Windows only): the passive reader.
 
 pub(crate) mod assemble;
+pub mod cache;
 pub mod dump;
 #[cfg(windows)]
 pub mod live;
 pub mod matrix;
+pub(crate) mod sink;
 pub mod wave;
 
 /// Whether a probe of `root` goes through this backend: the live system on Windows, or a fixture

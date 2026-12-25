@@ -334,7 +334,17 @@ fn probe_windows(
         reason: UnknownReason::NotRequested,
         detail: "nothing in scope needs the WASAPI backend".into(),
     });
-    let parts = assemble(&read, scope, now);
+    let quirks = sink_wanted(scope)
+        .then(|| load_packs::<audiocaps_rules::quirks::QuirkSet>(root, "quirks", &opts.quirk_dirs));
+    let parts = assemble(
+        &read,
+        scope,
+        now,
+        crate::wasapi::assemble::SinkInputs {
+            quirks: quirks.as_ref(),
+            cec: opts.cec,
+        },
+    );
     let mut snap = Snapshot {
         schema_version: audiocaps_model::SCHEMA_VERSION.to_string(),
         generation: 1,

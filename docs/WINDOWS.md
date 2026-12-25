@@ -70,7 +70,11 @@ reported; the set is listed as partial when the driver may accept others.
 
 The matrix is about 840 queries per endpoint: 0.6 s for the lab guest's two endpoints when cold. A probe
 therefore reads in two stages. The first reads everything else and takes the matrix from a per-endpoint
-cache, kept while the endpoint's device and mix formats stay the same. The second asks the matrix, but only
+cache (`wasapi::cache`). Its key holds the endpoint ID, the device and mix formats, whether the jack is
+connected, and the sink the driver describes: manufacturer, product and port ID. That matters because, on
+HDMI/DP, the exclusive and passthrough answers follow the attached sink, and swapping TVs or receivers
+needn't change the formats. That was the shape of the 1.1.3 range-cache bug on Linux. A new key replaces
+the endpoint's old entry, and 11.6's change notifications drop it. The second asks the matrix, but only
 when the cache misses, and only one thread at a time. At a deadline, the probe returns the first stage:
 endpoints, identity, hardware and the mix format, with the format layers `unknown` (`timeout`). The second
 stage runs on and fills the cache. In the lab guest, 150 ms probes in one process return both endpoints at
@@ -95,9 +99,18 @@ None of these are guessed. Each is `unknown` with the reason given.
 | Sandbox permissions | AppContainer yes/no only; capabilities `unknown` (`not_implemented`) | Out of scope for 1.2 |
 | Sink link limits (HDMI/HF-VSDB) without an EDID match | `unknown` (`not_exposed`) | Only the EDID states them |
 
-When the EDID can't be joined to the endpoint with a measured key (the jack's manufacturer and product ID
-match exactly one monitor), the sink record still comes from that EDID but its correlation is `inferred`.
-With no match, the sink layer is `unknown` (`not_exposed`) with the reason.
+The join, as built (11.5, `wasapi::sink`):
+
+| Situation | Sink record | Join |
+| --- | --- | --- |
+| The jack's sink information (manufacturer and product ID, either byte order) matches exactly one monitor EDID | from that EDID | `measured` |
+| No sink information, and exactly one monitor EDID lists audio | from that EDID | `inferred` |
+| Sink information that matches no EDID | identity from the sink information only; audio blocks `unknown`; layer `partial` | none |
+| Sink information matching several EDIDs, or several audio EDIDs and no sink information | none; layer `unknown` (`not_exposed`) with the reason | none |
+| The jack says nothing is connected | none; `sink_presence.present` false | none |
+
+`sync_delay_ms` comes from the jack's `AudioLatency` when the driver states it. Speaker allocation, the
+link (HDMI and HDMI Forum VSDB) and quirks come from the EDID, as on Linux.
 
 ## Code layout
 
@@ -128,5 +141,5 @@ With no match, the sink layer is `unknown` (`not_exposed`) with the reason.
   - endpoints and formats checked against the Sound control panel and the exclusive-mode format list;
   - the passive check: audio keeps playing, uninterrupted, while the probe runs.
 - **HDMI sink chain:** fixtures and unit tests only. The lab can't give real HDMI coverage, and no claim of
-  it is made. `docs/WINDOWS-HARDWARE-CHECKLIST.md` lists the checks for the maintainer to run on a real
+  it is made. [`docs/WINDOWS-HARDWARE-CHECKLIST.md`](WINDOWS-HARDWARE-CHECKLIST.md) lists the checks for the maintainer to run on a real
   receiver and TV.

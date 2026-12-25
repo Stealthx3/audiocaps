@@ -1,0 +1,26 @@
+{
+  "format": 2,
+  "tool_version": "0.1.0",
+  "captured_at_ms": 1798070400000,
+  "sandbox": {
+    "snap": false,
+    "flatpak": false
+  },
+  "file_count": 0,
+  "commands": [
+    {
+      "name": "wasapi",
+      "argv": [
+        "synthetic"
+      ],
+      "exit_code": 0,
+      "output_file": "wasapi.json"
+    }
+  ],
+  "redaction": [
+    "synthetic fixture written by script; the EDID is the HTPC capture's (serials already redacted), every ID is a placeholder"
+  ],
+  "notes": [
+    "Hand-built Windows dump: an NVIDIA HDMI output whose jack sink information names the TV in the monitor EDID (HEC A030, 'HISENSE': LPCM 8 ch to 192 kHz, AC-3, E-AC-3, DTS, DTS-HD; no TrueHD), exclusive answers to match, and an unplugged second output."
+  ]
+}

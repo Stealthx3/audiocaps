@@ -151,3 +151,154 @@ fn identity_keys_are_redacted_by_default() {
     );
     assert!(json.contains("\"kind\":\"pnp_device\""));
 }
+
+fn hdmi_fixture() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/synthetic-win-hdmi-tv")
+}
+
+#[test]
+fn an_hdmi_sink_is_read_from_the_monitor_edid_named_by_the_jack() {
+    use audiocaps_model::{Codec, Confidence, CorrelationId};
+    let root = SystemRoot::fixture(hdmi_fixture()).unwrap();
+    let s = probe(&root, &ProbeScope::everything());
+    let tv = s
+        .endpoints
+        .iter()
+        .find(|e| e.id.0.ends_with("000000000011}"))
+        .unwrap();
+    assert_eq!(tv.transport.known(), Some(&Transport::HdmiDp));
+    let sink = tv.sink.as_ref().expect("a sink record");
+    assert_eq!(
+        sink.identity.manufacturer_id.known().map(String::as_str),
+        Some("HEC")
+    );
+    assert_eq!(sink.identity.product_code.known(), Some(&0xA030));
+    assert_eq!(
+        sink.identity.model_name.known().map(String::as_str),
+        Some("HISENSE")
+    );
+    let codecs: Vec<Codec> = sink
+        .audio_descriptors
+        .known()
+        .unwrap()
+        .iter()
+        .map(|c| c.codec.clone())
+        .collect();
+    assert_eq!(
+        codecs,
+        [
+            Codec::Eac3,
+            Codec::Ac3,
+            Codec::Dts,
+            Codec::DtsHd,
+            Codec::Lpcm
+        ]
+    );
+    // No CEC on Windows: devices behind the sink are unknown, with the reason.
+    assert!(sink.downstream.known().is_none());
+    assert_eq!(
+        sink.link
+            .as_ref()
+            .unwrap()
+            .known()
+            .unwrap()
+            .connection
+            .as_deref(),
+        Some("hdmi")
+    );
+    // Presence from the jack; ELD validity has no Windows source.
+    let pres = tv.sink_presence.as_ref().unwrap();
+    assert_eq!(pres.present.known(), Some(&true));
+    assert!(pres.eld_valid.known().is_none());
+    // The join is measured: the jack's sink information names exactly this EDID.
+    let join = tv
+        .correlation
+        .iter()
+        .filter(|k| matches!(k.id, CorrelationId::PnpDevice { .. }))
+        .collect::<Vec<_>>();
+    assert_eq!(join.len(), 2, "adapter and monitor");
+    assert!(join.iter().all(|k| k.confidence == Confidence::Measured));
+    let layer = tv
+        .layers
+        .iter()
+        .find(|l| l.layer == LayerKind::SinkChain)
+        .unwrap();
+    assert_eq!(layer.availability, Availability::Read);
+    // Exclusive: the driver passes AC-3, DTS, E-AC-3 and DTS-HD; the sink has no TrueHD.
+    let excl = tv
+        .effective
+        .iter()
+        .find(|e| e.access_path == AccessPath::WasapiExclusive)
+        .unwrap();
+    let pt: Vec<Codec> = excl
+        .caps
+        .passthrough
+        .as_ref()
+        .unwrap()
+        .known()
+        .unwrap()
+        .iter()
+        .map(|c| c.codec.clone())
+        .collect();
+    assert!(
+        pt.contains(&Codec::Eac3) && pt.contains(&Codec::DtsHd) && !pt.contains(&Codec::TrueHd),
+        "{pt:?}"
+    );
+    let excl_rates = rates(excl.caps.rates.as_ref().unwrap());
+    assert_eq!(
+        excl_rates,
+        [32000, 44100, 48000, 88200, 96000, 176400, 192000]
+    );
+}
+
+#[test]
+fn an_unplugged_hdmi_output_is_present_false_without_a_record() {
+    let root = SystemRoot::fixture(hdmi_fixture()).unwrap();
+    let s = probe(&root, &ProbeScope::everything());
+    let dp = s
+        .endpoints
+        .iter()
+        .find(|e| e.id.0.ends_with("000000000012}"))
+        .unwrap();
+    assert!(dp.sink.is_none());
+    assert_eq!(
+        dp.sink_presence.as_ref().unwrap().present.known(),
+        Some(&false)
+    );
+    let layer = dp
+        .layers
+        .iter()
+        .find(|l| l.layer == LayerKind::SinkChain)
+        .unwrap();
+    assert!(matches!(
+        layer.availability,
+        Availability::Unknown {
+            reason: UnknownReason::NotExposed,
+            ..
+        }
+    ));
+    // Unplugged: the driver's formats aren't read.
+    let drv = dp
+        .layers
+        .iter()
+        .find(|l| l.layer == LayerKind::KernelDriver)
+        .unwrap();
+    assert!(matches!(drv.availability, Availability::Unknown { .. }));
+}
+
+#[test]
+fn without_a_sink_field_no_record_is_built() {
+    let root = SystemRoot::fixture(hdmi_fixture()).unwrap();
+    let scope = ProbeScope::nothing()
+        .with_class(EndpointClass::Hardware)
+        .with_direction(Direction::Playback)
+        .with_layer(LayerKind::SinkChain)
+        .with_field(FieldGroup::Rates);
+    let s = probe(&root, &scope);
+    for e in &s.endpoints {
+        assert!(e.sink.is_none() && e.sink_presence.is_none());
+        let l = &e.layers[0];
+        assert_eq!(l.layer, LayerKind::SinkChain);
+        assert!(matches!(l.availability, Availability::Unknown { .. }));
+    }
+}
