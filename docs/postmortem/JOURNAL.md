@@ -26,3 +26,5 @@
 - 2026-12-25 · claude-code · WS3-11.9 · Phase 11 gate met: Linux gate/examples/package PASS, Windows tests, passive check 0 underruns, package PASS (docs/RELEASE-1.2.md); win11dev and lab-audiocaps-main shut down
 - 2026-12-25 · claude-code · REL-1.2 · release PR 1.2.0 on hold; lab-audiocaps-main for the lock and gate, shut down
 - 2026-12-25 · claude-code · REL-1.2 · the owner put 1.2 on hold (row 70: test build from 2231aac on a real Windows PC with the hardware checklist first); approval line reverted, release PR back on hold
+- 2026-12-25 · claude-code · REL-1.2 test bundle · lab: win11dev via win11-dev.sh up (2 IceSuite guests running, 76 GB available)
+- 2026-12-25 · claude-code · REL-1.2 test bundle · guest run passed (menu-label bug fixed); win11dev shut down
