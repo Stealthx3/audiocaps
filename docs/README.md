@@ -6,6 +6,7 @@
 | [DECISIONS.md](DECISIONS.md) | Every user decision and action, oldest first |
 | [CHANGELOG.md](CHANGELOG.md) | Release notes (Keep a Changelog) |
 | [architecture.md](architecture.md) | Crate boundaries, key types and passive guarantees as built |
+| [WINDOWS.md](WINDOWS.md) | Windows backend plan (WS3, 1.2): layer map, schema additions, fields Windows can't fill |
 | [USAGE-PLAN.md](USAGE-PLAN.md) | How Claude routes models, agents and tools for this project |
 | [LAB.md](LAB.md) | The libvirt lab guests used to build and test |
 | [RELEASE.md](RELEASE.md) | The 1.0.0 release: what ships, the release gate, decisions before tagging |
