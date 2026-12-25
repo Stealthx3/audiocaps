@@ -180,6 +180,17 @@ pub enum CorrelationId {
         /// Device address.
         address: Sensitive,
     },
+    /// Windows MMDevice endpoint (schema 1.9.0).
+    MmDevice {
+        /// Endpoint ID, e.g. `{0.0.0.00000000}.{GUID}`.
+        id: String,
+    },
+    /// Windows PnP device: the audio adapter or the monitor (schema 1.9.0).
+    PnpDevice {
+        /// Device instance ID with the serial-like instance part redacted on export
+        /// (e.g. `HDAUDIO\FUNC_01&VEN_10EC&DEV_0897\…`).
+        instance_id: Sensitive,
+    },
 }
 
 /// What the sink at the far end of an HDMI/DP link (or a USB/Bluetooth device) says it is and can do.
@@ -302,8 +313,10 @@ impl Redact for EndpointName {
 
 impl Redact for CorrelationKey {
     fn redact(&mut self, policy: &RedactionPolicy) {
-        if let CorrelationId::BluezDevice { address } = &mut self.id {
-            address.redact(policy);
+        match &mut self.id {
+            CorrelationId::BluezDevice { address } => address.redact(policy),
+            CorrelationId::PnpDevice { instance_id } => instance_id.redact(policy),
+            _ => {}
         }
     }
 }

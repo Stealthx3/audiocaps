@@ -13,7 +13,15 @@
 
 pub mod pactl;
 pub mod presence;
+#[cfg(target_os = "linux")]
 pub mod pulse_live;
+#[cfg(not(target_os = "linux"))]
+#[path = "pulse_live_other.rs"]
+pub mod pulse_live;
+#[cfg(target_os = "linux")]
+pub mod pw_live;
+#[cfg(not(target_os = "linux"))]
+#[path = "pw_live_other.rs"]
 pub mod pw_live;
 pub mod pwdump;
 

@@ -10,7 +10,9 @@ use std::collections::BTreeMap;
 
 use audiocaps_model::UnknownReason;
 use audiocaps_parse::bt;
-use serde_json::{Map, Value};
+#[cfg(target_os = "linux")]
+use serde_json::Map;
+use serde_json::Value;
 
 /// What BlueZ reports.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -168,6 +170,7 @@ pub fn parse_objects(objs: &Value) -> BluezDump {
 }
 
 /// Converts a D-Bus value to plain JSON.
+#[cfg(target_os = "linux")]
 fn zv(v: &zbus::zvariant::Variant<'_>) -> Value {
     use zbus::zvariant::Variant as Z;
     match v {
@@ -202,10 +205,12 @@ fn zv(v: &zbus::zvariant::Variant<'_>) -> Value {
 }
 
 /// Reads BlueZ live (zbus is async; the call runs on zbus's own runtime helper).
+#[cfg(target_os = "linux")]
 pub fn read_live() -> Result<BluezDump, (UnknownReason, String)> {
     zruntime::block_on(read_live_async())
 }
 
+#[cfg(target_os = "linux")]
 async fn read_live_async() -> Result<BluezDump, (UnknownReason, String)> {
     let conn = zbus::Connection::system().await.map_err(|e| {
         (
@@ -257,6 +262,15 @@ async fn read_live_async() -> Result<BluezDump, (UnknownReason, String)> {
         root.insert(path.to_string(), Value::Object(im));
     }
     Ok(parse_objects(&Value::Object(root)))
+}
+
+#[cfg(not(target_os = "linux"))]
+/// BlueZ exists only on Linux.
+pub fn read_live() -> Result<BluezDump, (UnknownReason, String)> {
+    Err((
+        UnknownReason::NotExposed,
+        "BlueZ exists only on Linux".into(),
+    ))
 }
 
 #[cfg(test)]

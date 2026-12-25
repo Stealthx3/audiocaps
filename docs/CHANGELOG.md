@@ -8,6 +8,17 @@ within v1).
 
 ## [Unreleased]
 
+### Added
+
+- Groundwork for Windows (WS3, `docs/WINDOWS.md`). The core, the dumps and fixture replay build for
+  Windows. The Linux readers (alsa-lib, PipeWire, PulseAudio, BlueZ, JACK, CEC, rtkit, inotify)
+  are Linux-only and report `unknown` elsewhere. In dispatch mode on Windows, `ac_watch_fd` returns
+  an auto-reset event handle cast to `int`. There is a CI job on Windows runners.
+- Snapshot schema 1.9.0, additive. The new values appear only in snapshots taken on Windows:
+  `AccessPath` `wasapi_shared` and `wasapi_exclusive`; `CorrelationId` `mm_device` and
+  `pnp_device`; `SoundServer` `windows_audio`; `Sandbox` `app_container`; `DistroFamily`
+  `windows`.
+
 ## [1.1.3] - 2026-12-24
 
 A fix for IceFin Player, within C ABI 1 and snapshot schema 1.8.0. Nothing else changes.

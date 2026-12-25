@@ -7,6 +7,7 @@
 //! rtkit is checked by name ownership and activatability, never started, and no thread is made
 //! realtime. The probe runs this as a one-shot backend on a helper thread (like BlueZ), so a
 //! stuck bus can't hold up the other backends; past the deadline the result is dropped.
+#![cfg_attr(not(target_os = "linux"), allow(dead_code, unused_imports))]
 
 use audiocaps_model::{
     LayerKind, Provenance, Realtime, RealtimeMethod, Source, UnknownReason, Value,
@@ -32,6 +33,7 @@ fn dbus_prov(service: &str, path: &str, interface: &str, property: &str, at: u64
     )
 }
 
+#[cfg(target_os = "linux")]
 fn rlimit(now: u64) -> RealtimeMethod {
     use nix::sys::resource::{Resource, getrlimit};
     match getrlimit(Resource::RLIMIT_RTPRIO) {
@@ -66,6 +68,7 @@ fn unknown(method: &str, reason: UnknownReason, detail: String) -> RealtimeMetho
     }
 }
 
+#[cfg(target_os = "linux")]
 fn denied(e: &zbus::Error) -> UnknownReason {
     if e.to_string().contains("AccessDenied") {
         UnknownReason::NotGranted
@@ -75,6 +78,7 @@ fn denied(e: &zbus::Error) -> UnknownReason {
 }
 
 /// Reads one `i32` property with `Properties.Get` (rtkit has no `GetAll`, so no property cache).
+#[cfg(target_os = "linux")]
 async fn get_i32(
     conn: &zbus::Connection,
     service: &'static str,
@@ -104,6 +108,7 @@ const PORTAL: &str = "org.freedesktop.portal.Desktop";
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 const PORTAL_RT: &str = "org.freedesktop.portal.Realtime";
 
+#[cfg(target_os = "linux")]
 async fn rtkit(now: u64) -> RealtimeMethod {
     let conn = match zbus::Connection::system().await {
         Ok(c) => c,
@@ -168,6 +173,7 @@ async fn rtkit(now: u64) -> RealtimeMethod {
     }
 }
 
+#[cfg(target_os = "linux")]
 async fn portal(now: u64) -> RealtimeMethod {
     let conn = match zbus::Connection::session().await {
         Ok(c) => c,
@@ -246,6 +252,7 @@ async fn portal(now: u64) -> RealtimeMethod {
 }
 
 /// Reads every method (blocking; run on a helper thread). Live system only.
+#[cfg(target_os = "linux")]
 pub(crate) fn read(now: u64) -> Realtime {
     let mut methods = vec![rlimit(now)];
     let (r, p) = zruntime::block_on(async { (rtkit(now).await, portal(now).await) });
@@ -258,6 +265,7 @@ pub(crate) fn read(now: u64) -> Realtime {
 
 /// The result when the backend missed its deadline: the rlimit (no I/O) and the bus methods
 /// unknown.
+#[cfg(target_os = "linux")]
 pub(crate) fn timed_out(now: u64) -> Realtime {
     let mut methods = vec![rlimit(now)];
     for m in ["rtkit", "portal"] {
@@ -280,6 +288,20 @@ fn summarize(methods: &[RealtimeMethod]) -> Option<bool> {
         Some(false)
     } else {
         None
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+/// Realtime scheduling isn't read off Linux yet (MMCSS comes with the Windows backend).
+pub(crate) fn read(now: u64) -> Realtime {
+    timed_out(now)
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn timed_out(_now: u64) -> Realtime {
+    Realtime {
+        available: None,
+        methods: vec![],
     }
 }
 

@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# CI for the Windows build (WS3). The Linux build and its gates run in the lab VMs (docs/LAB.md),
+# because they need the ALSA, PipeWire and PulseAudio development libraries and real servers.
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+jobs:
+  windows:
+    # Meant as a required check for merges; making it one is a branch-protection setting, the maintainer's.
+    name: Windows (MSVC) — required
+    runs-on: windows-latest
+    steps:
+      # The Linux capture trees hold sysfs paths with ':' (e.g. `usb1/1-3:1.1`), which can't exist on
+      # Windows, so they're left out of the checkout. Their replay tests run in the Linux lab gate;
+      # Windows fixtures (WS3 11.4) have no such paths. Symlinks in the rest stay links.
+      # protectNTFS off: Git then reads those paths into the index instead of refusing the tree;
+      # the sparse checkout keeps them out of the working tree.
+      - run: |
+          git config --global core.symlinks true
+          git config --global core.protectNTFS false
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !*:*
+      - run: rustup show active-toolchain
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # Unit tests everywhere, plus the integration tests whose fixtures have no ':' paths.
+      - run: cargo test --workspace --lib --bins --locked
+      - run: cargo test --locked -p audiocaps-backends --test gaps
+      - run: cargo build --release --locked -p audiocaps-cli -p audiocaps-ffi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audiocaps-windows-x86_64
+          path: |
+            target/release/audiocaps.exe
+            target/release/audiocaps.dll
+            target/release/audiocaps.dll.lib
+            include/audiocaps.h
+  cross-check:
+    name: Windows cross-check from Linux (GNU) — required
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add x86_64-pc-windows-gnu
+      - run: cargo check --workspace --all-targets --locked --target x86_64-pc-windows-gnu

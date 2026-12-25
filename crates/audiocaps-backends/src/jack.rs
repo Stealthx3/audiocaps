@@ -38,6 +38,7 @@ pub struct JackPorts {
 }
 
 /// Reads the running JACK server, if there is one.
+#[cfg(target_os = "linux")]
 pub fn read_live() -> Result<JackDump, (UnknownReason, String)> {
     if let Err(e) = jack::jack_sys::library() {
         return Err((UnknownReason::LibraryMissing, format!("libjack: {e}")));
@@ -96,4 +97,13 @@ pub fn read_live() -> Result<JackDump, (UnknownReason, String)> {
         buffer_frames: client.buffer_size(),
         ports: groups,
     })
+}
+
+#[cfg(not(target_os = "linux"))]
+/// JACK is read on Linux only in this release.
+pub fn read_live() -> Result<JackDump, (UnknownReason, String)> {
+    Err((
+        UnknownReason::NotImplemented,
+        "JACK is read on Linux only".into(),
+    ))
 }

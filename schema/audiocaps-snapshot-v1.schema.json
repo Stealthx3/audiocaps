@@ -116,7 +116,7 @@
     "layers",
     "endpoints"
   ],
-  "x-audiocaps-schema-version": "1.8.0",
+  "x-audiocaps-schema-version": "1.9.0",
   "$defs": {
     "SnapshotSource": {
       "description": "What a snapshot was taken from.",
@@ -616,6 +616,16 @@
           "description": "JACK (jack2 or pipewire-jack).",
           "type": "string",
           "const": "jack"
+        },
+        {
+          "description": "WASAPI in shared mode, through the Windows audio engine (schema 1.9.0).",
+          "type": "string",
+          "const": "wasapi_shared"
+        },
+        {
+          "description": "WASAPI in exclusive mode, straight to the driver (schema 1.9.0).",
+          "type": "string",
+          "const": "wasapi_exclusive"
         }
       ]
     },
@@ -948,6 +958,11 @@
           "description": "Anything else (generic hints).",
           "type": "string",
           "const": "other"
+        },
+        {
+          "description": "Windows (schema 1.9.0).",
+          "type": "string",
+          "const": "windows"
         }
       ]
     },
@@ -1355,6 +1370,19 @@
           "required": [
             "kind"
           ]
+        },
+        {
+          "description": "A Windows AppContainer (MSIX or UWP package; schema 1.9.0). Its capabilities aren't read in\n1.2.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "app_container"
+            }
+          },
+          "required": [
+            "kind"
+          ]
         }
       ]
     },
@@ -1434,6 +1462,11 @@
           "description": "BlueZ.",
           "type": "string",
           "const": "bluez"
+        },
+        {
+          "description": "The Windows audio engine (`audiosrv`, `audiodg`; schema 1.9.0).",
+          "type": "string",
+          "const": "windows_audio"
         }
       ]
     },
@@ -2758,6 +2791,42 @@
           "required": [
             "kind",
             "address"
+          ]
+        },
+        {
+          "description": "Windows MMDevice endpoint (schema 1.9.0).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "mm_device"
+            },
+            "id": {
+              "description": "Endpoint ID, e.g. `{0.0.0.00000000}.{GUID}`.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ]
+        },
+        {
+          "description": "Windows PnP device: the audio adapter or the monitor (schema 1.9.0).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "pnp_device"
+            },
+            "instance_id": {
+              "description": "Device instance ID with the serial-like instance part redacted on export\n(e.g. `HDAUDIO\\FUNC_01&VEN_10EC&DEV_0897\\…`).",
+              "$ref": "#/$defs/Sensitive"
+            }
+          },
+          "required": [
+            "kind",
+            "instance_id"
           ]
         }
       ]

@@ -243,7 +243,15 @@ fn copy(from: &Path, to: &Path) {
         let t = to.join(e.file_name());
         let ft = e.file_type().unwrap();
         if ft.is_symlink() {
-            std::os::unix::fs::symlink(std::fs::read_link(e.path()).unwrap(), t).unwrap();
+            let target = std::fs::read_link(e.path()).unwrap();
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(target, t).unwrap();
+            #[cfg(windows)]
+            if e.path().is_dir() {
+                std::os::windows::fs::symlink_dir(target, t).unwrap();
+            } else {
+                std::os::windows::fs::symlink_file(target, t).unwrap();
+            }
         } else if ft.is_dir() {
             copy(&e.path(), &t);
         } else {
