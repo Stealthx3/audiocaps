@@ -8,6 +8,10 @@ within v1).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-25
+
+AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive), no change to Linux behaviour.
+
 ### Added
 
 - `const char *ac_version(void)`: the library's own version string, for example `"1.2.0"`. It's static,
@@ -15,6 +19,9 @@ within v1).
   optionally to tell apart releases that share ABI 1 and schema 1.8.0 (1.1.0–1.1.3). The C, C++, Python and
   .NET examples print it.
 
+- The Windows zip, `audiocaps-1.2.0-windows-x86_64.zip`: `bin\audiocaps.dll`, `bin\audiocaps.exe`,
+  `lib\audiocaps.lib`, the header, the schema, the rule packs and the docs. It needs Microsoft's x64 Visual C++
+  runtime, which most PCs have; [consumers.md](consumers.md#windows-12) says what to do when it's missing.
 - Groundwork for Windows (WS3, `docs/WINDOWS.md`). The core, the dumps and fixture replay build for
   Windows. The Linux readers (alsa-lib, PipeWire, PulseAudio, BlueZ, JACK, CEC, rtkit, inotify)
   are Linux-only and report `unknown` elsewhere. In dispatch mode on Windows, `ac_watch_fd` returns
