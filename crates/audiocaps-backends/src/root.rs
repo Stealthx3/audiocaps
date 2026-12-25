@@ -5,7 +5,7 @@
 
 use std::fs;
 use std::io;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::manifest::{CapturedCommand, Manifest};
@@ -101,26 +101,27 @@ impl FixtureRoot {
     }
 }
 
-/// Validates an absolute path and returns it relative to `/`, refusing `..` and `/dev`.
+/// Validates an absolute path and returns it relative to `/`, refusing `..` and `/dev`. Paths are
+/// logical Unix-style paths (`/proc/asound/cards`) on every OS, so they parse the same on Windows.
 fn relative(path: &str) -> io::Result<PathBuf> {
-    let p = Path::new(path);
-    if !p.is_absolute() {
+    let Some(rest) = path.strip_prefix('/') else {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "path must be absolute",
         ));
-    }
+    };
     let mut rel = PathBuf::new();
-    for c in p.components() {
+    for c in rest.split('/') {
         match c {
-            Component::RootDir => {}
-            Component::Normal(x) => rel.push(x),
-            _ => {
+            // As `Path::components` did: empty segments and `.` fall away.
+            "" | "." => {}
+            ".." => {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     "path must be normalized",
                 ));
             }
+            x => rel.push(x),
         }
     }
     if rel.starts_with("dev") {
