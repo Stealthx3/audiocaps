@@ -42,14 +42,16 @@ jobs:
       - run: cargo test --workspace --lib --bins --locked
       - run: cargo test --locked -p audiocaps-backends --test gaps --test wasapi_live --test windows
       - run: cargo build --release --locked -p audiocaps-cli -p audiocaps-ffi
+      # The Windows release zip, checked as in the lab: CLI version, and the C example built with
+      # MSVC against the package and run on the Windows fixtures. Release packages are still built
+      # in the lab from the merge commit; this artifact is for review.
+      - run: powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: audiocaps-windows-x86_64
           path: |
-            target/release/audiocaps.exe
-            target/release/audiocaps.dll
-            target/release/audiocaps.dll.lib
-            include/audiocaps.h
+            target/dist/*.zip
+            target/dist/*.zip.sha256
   cross-check:
     name: Windows cross-check from Linux (GNU) — required
     runs-on: ubuntu-latest
