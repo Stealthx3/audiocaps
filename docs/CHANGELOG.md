@@ -18,6 +18,11 @@ within v1).
   `AccessPath` `wasapi_shared` and `wasapi_exclusive`; `CorrelationId` `mm_device` and
   `pnp_device`; `SoundServer` `windows_audio`; `Sandbox` `app_container`; `DistroFamily`
   `windows`.
+- Windows: the passive WASAPI reader and its dump (`audiocaps wasapi-dump`). It reads endpoints, mix and
+  device formats, a fixed `IsFormatSupported` matrix in shared and exclusive mode (LPCM and IEC 61937
+  passthrough), jack descriptions and HDMI/DP sink information, the adapter's PnP IDs and driver, the
+  monitors' EDIDs and the default endpoints. It never calls `IAudioClient::Initialize`. Snapshots don't use
+  it yet; the assembly comes next (WS3 11.4).
 
 ## [1.1.3] - 2026-12-24
 
