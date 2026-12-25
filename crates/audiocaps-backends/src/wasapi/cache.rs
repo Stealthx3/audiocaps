@@ -63,10 +63,14 @@ impl MatrixCache {
     }
 
     /// Keeps answers. Older entries of the same endpoint go: a new sink or format replaces them.
+    /// Each insert counts as a fill, so a watch whose last snapshot had the formats pending probes
+    /// again.
     pub fn insert(&self, key: MatrixKey, answers: MatrixAnswers) {
         let mut m = self.map();
         m.retain(|k, _| k.id != key.id);
         m.insert(key, answers);
+        drop(m);
+        FILLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// Drops every entry of an endpoint (a state or property change).
@@ -79,6 +83,9 @@ impl MatrixCache {
         self.map().clear();
     }
 }
+
+/// How many times answers were stored, process-wide: the watch re-probes when it moves.
+pub static FILLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// The process's cache, filled by the live reader.
 pub static MATRIX: std::sync::LazyLock<MatrixCache> =

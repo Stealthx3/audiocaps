@@ -33,6 +33,8 @@ zbus = "6.2"
 zruntime = "0.2"
 cec_linux = "0.2"
 windows = { version = "0.62", default-features = false }
+# Needed directly by the `#[implement]` macro (COM callbacks); same crates and licence as `windows`.
+windows-core = { version = "0.62", default-features = false }
 nix = { version = "0.31", default-features = false, features = ["inotify", "poll", "resource"] }
 
 [workspace.lints.rust]

@@ -44,6 +44,9 @@ pub enum Cause {
     PulseAudio,
     /// A sink's ELD or HDMI/DP jack control changed (ALSA control event).
     AlsaControl,
+    /// An endpoint was added, removed, changed state or a property, or a default changed
+    /// (Windows `IMMNotificationClient`); or the format matrix finished reading in the background.
+    WindowsDevice,
 }
 
 /// Whether an ALSA control event can change a sink: the `ELD` control, or an HDMI/DP jack.
@@ -231,6 +234,8 @@ struct Sources {
     ctls: Option<Vec<CtlEvents>>,
     pw: Option<PwSession>,
     pulse: Option<PulseSession>,
+    /// MMDevice notifications (Windows).
+    devices: Option<crate::wasapi::DeviceEvents>,
     next_retry: Instant,
     /// Servers a snap's confinement refused (PipeWire, PulseAudio): not retried, since every try
     /// logs an AppArmor denial.
@@ -254,10 +259,15 @@ impl Sources {
             ctls: sinks.then(CtlEvents::open_all),
             pw: None,
             pulse: None,
+            devices: (live
+                && (endpoints || scope.layers.includes(&LayerKind::SoundServer))
+                && crate::wasapi::source(root))
+            .then(crate::wasapi::DeviceEvents::open)
+            .flatten(),
             next_retry: Instant::now(),
             refused: (false, false),
         };
-        if live && scope.layers.includes(&LayerKind::SoundServer) {
+        if live && scope.layers.includes(&LayerKind::SoundServer) && !crate::wasapi::source(root) {
             s.connect_servers(root);
         }
         s
@@ -350,6 +360,11 @@ impl Sources {
         if ctl_hit {
             causes.push(Cause::AlsaControl);
         }
+        if let Some(d) = &self.devices
+            && d.fired()
+        {
+            causes.push(Cause::WindowsDevice);
+        }
         if want_servers && (self.pw.is_none() || self.pulse.is_none()) {
             self.connect_servers(root);
         }
@@ -388,8 +403,10 @@ fn run(
 ) {
     let trace = std::env::var_os("AUDIOCAPS_WATCH_TRACE").is_some();
     let mut src = Sources::open(&root, &scope);
-    let want_servers =
-        matches!(root, SystemRoot::Live) && scope.layers.includes(&LayerKind::SoundServer);
+    // Linux sound servers; on Windows the audio engine is read through WASAPI and its notifications.
+    let want_servers = matches!(root, SystemRoot::Live)
+        && scope.layers.includes(&LayerKind::SoundServer)
+        && !crate::wasapi::source(&root);
     let probe = |src: &mut Sources, causes: &[Cause]| {
         let pre = src.prefilled(causes);
         let previous = shared.latest();

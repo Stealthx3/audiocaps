@@ -13,6 +13,9 @@ session. Nothing here changes Windows' audio settings unless a step says so.
 
 - Note the GPU, its driver version, the receiver or TV model and how they're connected: direct, through a
   receiver, or ARC/eARC.
+- These notes, `dump.json` and `probe.json` stay on your machine. Don't commit them or attach them anywhere
+  public: they identify your hardware (PII Redaction Standard). If an issue ever needs a dump, use
+  `audiocaps capture`, which redacts by default, and check its report first.
 - Have the receiver's spec sheet ready for its supported formats.
 - Leave a long piece of music playing in any player for the passive checks.
 
@@ -56,6 +59,14 @@ order for the IDs is the most likely difference.
 2. Unplug the HDMI cable, or switch the receiver to another input, and run it once more.
 
 **Report:** the `present` value in each state, and whether the endpoint turned `unplugged`.
+
+## 4b. The watch follows changes
+
+1. Run `audiocaps watch` and leave it open.
+2. Turn the receiver or TV off and on, unplug and replug HDMI, and change the default output in Sound
+   settings, then change it back.
+3. Each change should print an update with the cause `WindowsDevice` within about a second. After a TV or
+   receiver swap, the HDMI endpoint's formats should follow the new sink.
 
 ## 5. Exclusive mode refused
 
