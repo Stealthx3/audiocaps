@@ -66,6 +66,34 @@ Other limits, all stated in WINDOWS.md:
    line in DECISIONS.
 2. After the merge, from the merge commit:
    - the Linux tarball in `lab-audiocaps-main` (`build-portable.sh`, `package-release.sh`);
-   - the Windows zip in the Win11 guest (`cargo build --release`, `package-windows.ps1`);
+   - the Windows zip in the Win11 guest from the **tested binaries**, not a rebuild (below);
    - both with their `.sha256`.
+
+### The Windows zip: package the binaries the maintainer tested
+
+MSVC builds aren't byte-for-byte reproducible, so a rebuild from the merge commit would not contain the
+`audiocaps.exe` the maintainer ran the hardware checklist with. The release zip therefore repackages the
+binaries from the CI run of the test build: run 51716275207 (commit `2231aac`), artifact
+`audiocaps-windows-x86_64` (the coordinating session's call of 25 Dec, row 70; the maintainer's veto open).
+
+1. Fetch the artifact into a new empty folder: `gh run download 51716275207 --repo Stealthx3/audiocaps -D tested`.
+   Check the inner zip against its `.sha256`
+   (`f109a4b5d9949f74f8d55d2be31fd47411ca51fccee9adaeba86b7c74eb8d208`), then extract it.
+2. Verify the three binaries' SHA-256 before using them; stop if any differs:
+
+   | File in the tested zip | SHA-256 |
+   | --- | --- |
+   | `bin/audiocaps.exe` | `5e433c9882e373f1b586ea7dd2665e06aa93782db7598167c18f3b11570be9f8` |
+   | `bin/audiocaps.dll` | `de766e7f6b525111b0b8a2d4d49e167e49ec1020de26bf25542db6b6b3ee8e1a` |
+   | `lib/audiocaps.lib` | `9f0635093ec2c9b70f1d1685c2f6927d94306b80b26f9cb5248dd08015044fd9` |
+
+3. In the Win11 guest, in a checkout of the merge commit, with no build: create `target\release` and copy
+   `audiocaps.exe` and `audiocaps.dll` into it, and `audiocaps.lib` as `target\release\audiocaps.dll.lib` (the
+   name `package-windows.ps1` reads).
+4. Run `powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1`. It takes the header, schema,
+   rule packs and docs from the merge commit and the binaries from `target\release`. It checks the CLI version
+   (1.2.0), builds and runs the C example against the package on both Windows fixtures, writes the zip with `/`
+   paths and checks them. It must print `package: PASS`.
+5. Check that the packaged `bin\audiocaps.exe` and `bin\audiocaps.dll` still have the hashes above, and report
+   the zip's name, size and SHA-256.
 3. The coordinating session tags `v1.2.0` and publishes the release with both packages.
