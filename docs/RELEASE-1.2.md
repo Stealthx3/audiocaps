@@ -1,7 +1,7 @@
 # AudioCaps 1.2 — Windows (WS3)
 
-Status: **the Phase 11 gate is met** (25 Dec 2026). The release PR (`chore/release-1.2.0`: version 1.2.0, changelog `[1.2.0]`) carries the maintainer's yes of 25 Dec ("Yes, release 1.2", relayed by the coordinating session). After it merges, the
-coordinating session tags `v1.2.0` and publishes the GitHub release with the Linux tarball
+Status: **the Phase 11 gate is met** (25 Dec 2026). The release PR (`chore/release-1.2.0`: version 1.2.0, changelog `[1.2.0]`) is open and on hold. The release waits for the maintainer's yes. After it, the
+coordinating session sets the version, tags `v1.2.0` and publishes the GitHub release with the Linux tarball
 and the Windows zip and their checksums. The plan and design are in [WINDOWS.md](WINDOWS.md), and the tasks
 in [PLAN.md](PLAN.md) (Phase 11).
 
