@@ -52,6 +52,11 @@ uint32_t ac_abi_version(void);
 // The JSON schema version snapshots follow, e.g. `"1.7.0"` (static string).
 const char *ac_schema_version(void);
 
+// The library's own version, e.g. `"1.2.0"` (static string; don't free it). Added in 1.2: look it
+// up optionally (`dlsym`/`GetProcAddress`) to tell releases apart that share an ABI and schema
+// version, such as 1.1.0–1.1.3.
+const char *ac_version(void);
+
 // The last error on this thread (empty if none). Valid until the next failing call on the thread.
 const char *ac_last_error(void);
 

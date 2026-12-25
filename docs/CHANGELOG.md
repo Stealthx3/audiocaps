@@ -10,6 +10,11 @@ within v1).
 
 ### Added
 
+- `const char *ac_version(void)`: the library's own version string, for example `"1.2.0"`. It's static,
+  so don't free it. It's a new symbol only, so ABI 1 stays and older callers are unaffected. Look it up
+  optionally to tell apart releases that share ABI 1 and schema 1.8.0 (1.1.0–1.1.3). The C, C++, Python and
+  .NET examples print it.
+
 - Groundwork for Windows (WS3, `docs/WINDOWS.md`). The core, the dumps and fixture replay build for
   Windows. The Linux readers (alsa-lib, PipeWire, PulseAudio, BlueZ, JACK, CEC, rtkit, inotify)
   are Linux-only and report `unknown` elsewhere. In dispatch mode on Windows, `ac_watch_fd` returns

@@ -20,7 +20,7 @@ static void on_update(void *user, const ac_snapshot *snap, const char *diff_json
 }
 
 int main(int argc, char **argv) {
-    printf("abi %u\nschema %s\n", ac_abi_version(), ac_schema_version());
+    printf("abi %u\nschema %s\nversion %s\n", ac_abi_version(), ac_schema_version(), ac_version());
     ac_context *ctx = argc > 1 ? ac_context_new_fixture(argv[1]) : ac_context_new();
     if (!ctx) {
         fprintf(stderr, "context: %s\n", ac_last_error());

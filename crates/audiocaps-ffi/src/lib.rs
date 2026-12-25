@@ -256,6 +256,16 @@ pub extern "C" fn ac_schema_version() -> *const c_char {
         .as_ptr()
 }
 
+/// The library's own version, e.g. `"1.2.0"` (static string; don't free it). Added in 1.2: look it
+/// up optionally (`dlsym`/`GetProcAddress`) to tell releases apart that share an ABI and schema
+/// version, such as 1.1.0–1.1.3.
+#[unsafe(no_mangle)]
+pub extern "C" fn ac_version() -> *const c_char {
+    static V: std::sync::OnceLock<CString> = std::sync::OnceLock::new();
+    V.get_or_init(|| CString::new(env!("CARGO_PKG_VERSION")).unwrap_or_default())
+        .as_ptr()
+}
+
 /// The last error on this thread (empty if none). Valid until the next failing call on the thread.
 #[unsafe(no_mangle)]
 pub extern "C" fn ac_last_error() -> *const c_char {
@@ -715,6 +725,14 @@ pub unsafe extern "C" fn ac_watch_free(w: *mut AcWatch) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_version_is_the_crate_version_and_static() {
+        // SAFETY: a static NUL-terminated string.
+        let v = unsafe { CStr::from_ptr(ac_version()) }.to_str().unwrap();
+        assert_eq!(v, env!("CARGO_PKG_VERSION"));
+        assert_eq!(ac_version(), ac_version(), "the same pointer every call");
+    }
 
     #[test]
     fn options_parse() {

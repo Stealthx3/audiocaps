@@ -13,6 +13,7 @@ import sys
 lib = C.CDLL(os.environ.get("AUDIOCAPS_LIB", "libaudiocaps.so.1"))
 lib.ac_abi_version.restype = C.c_uint32
 lib.ac_schema_version.restype = C.c_char_p
+lib.ac_version.restype = C.c_char_p
 lib.ac_last_error.restype = C.c_char_p
 lib.ac_context_new.restype = C.c_void_p
 lib.ac_context_new_fixture.restype = C.c_void_p
@@ -68,7 +69,7 @@ OPTIONS = json.dumps({"deadline_ms": 0}).encode()
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
-    print(f"abi {lib.ac_abi_version()}\nschema {lib.ac_schema_version().decode()}")
+    print(f"abi {lib.ac_abi_version()}\nschema {lib.ac_schema_version().decode()}\nversion {lib.ac_version().decode()}")
     ctx = check(lib.ac_context_new_fixture(sys.argv[1].encode()) if len(sys.argv) > 1
                 else lib.ac_context_new(), "context")
     snap = check(lib.ac_probe(ctx, None, OPTIONS), "probe")

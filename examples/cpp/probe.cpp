@@ -32,7 +32,7 @@ int main(int argc, char **argv) try {
     static const char *formats[] = {R"({"channels":6,"rate_hz":48000,"bits":24})", R"({"codec":"ac3"})"};
     static const char *answer[] = {"error", "unknown", "no", "yes"};
 
-    std::printf("abi %u\nschema %s\n", ac_abi_version(), ac_schema_version());
+    std::printf("abi %u\nschema %s\nversion %s\n", ac_abi_version(), ac_schema_version(), ac_version());
     ac::Context ctx = ac::check(ac::Context(argc > 1 ? ac_context_new_fixture(argv[1]) : ac_context_new()), "context");
     {
         ac::Snapshot snap = ac::check(ac::Snapshot(ac_probe(ctx.get(), nullptr, R"({"deadline_ms":0})")), "probe");

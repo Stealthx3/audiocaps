@@ -15,6 +15,7 @@ static class Native
 
     [DllImport(Lib)] public static extern uint ac_abi_version();
     [DllImport(Lib)] public static extern IntPtr ac_schema_version();
+    [DllImport(Lib)] public static extern IntPtr ac_version();
     [DllImport(Lib)] public static extern IntPtr ac_last_error();
     [DllImport(Lib)] public static extern void ac_string_free(IntPtr s);
     [DllImport(Lib)] public static extern IntPtr ac_context_new();
@@ -67,7 +68,7 @@ static class Program
     {
         var stdout = new System.IO.StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
         Console.SetOut(stdout);
-        Console.WriteLine($"abi {Native.ac_abi_version()}\nschema {Native.Str(Native.ac_schema_version())}");
+        Console.WriteLine($"abi {Native.ac_abi_version()}\nschema {Native.Str(Native.ac_schema_version())}\nversion {Native.Str(Native.ac_version())}");
         IntPtr ctx = Check(args.Length > 0 ? Native.ac_context_new_fixture(Native.Utf8(args[0])) : Native.ac_context_new(), "context");
         byte[] options = Native.Utf8("{\"deadline_ms\":0}");
         IntPtr snap = Check(Native.ac_probe(ctx, null, options), "probe");
