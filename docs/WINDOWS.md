@@ -1,6 +1,6 @@
 # AudioCaps for Windows (WS3, release 1.2)
 
-Status: plan, approved 24 Dec 2026 as Windows stream WS3 (weeks 5–7, target 1.2.0 around 8 Jan 2027). The
+Status: built; the Phase 11 gate is met (25 Dec 2026, [RELEASE-1.2.md](RELEASE-1.2.md)). Planned and approved 24 Dec 2026 as Windows stream WS3 (weeks 5–7, target 1.2.0 around 8 Jan 2027). The
 release itself waits for the maintainer's yes. Tasks and the gate are in `docs/PLAN.md` (Phase 11). The design
 calls below are reversible choices recorded in `docs/DECISIONS.md` with the maintainer's veto open.
 

@@ -8,6 +8,7 @@
 | [architecture.md](architecture.md) | Crate boundaries, key types and passive guarantees as built |
 | [WINDOWS.md](WINDOWS.md) | Windows backend plan (WS3, 1.2): layer map, schema additions, fields Windows can't fill |
 | [WINDOWS-HARDWARE-CHECKLIST.md](WINDOWS-HARDWARE-CHECKLIST.md) | Checks for the maintainer on a real Windows PC with an HDMI receiver or TV (WS3 11.8) |
+| [RELEASE-1.2.md](RELEASE-1.2.md) | 1.2 (Windows): what it adds, compatibility, the Phase 11 gate results, release steps |
 | [USAGE-PLAN.md](USAGE-PLAN.md) | How Claude routes models, agents and tools for this project |
 | [LAB.md](LAB.md) | The libvirt lab guests used to build and test |
 | [RELEASE.md](RELEASE.md) | The 1.0.0 release: what ships, the release gate, decisions before tagging |

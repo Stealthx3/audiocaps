@@ -1,0 +1,68 @@
+# AudioCaps 1.2 — Windows (WS3)
+
+Status: **the Phase 11 gate is met** (25 Dec 2026). The release waits for the maintainer's yes. After it, the
+coordinating session sets the version, tags `v1.2.0` and publishes the GitHub release with the Linux tarball
+and the Windows zip and their checksums. The plan and design are in [WINDOWS.md](WINDOWS.md), and the tasks
+in [PLAN.md](PLAN.md) (Phase 11).
+
+## What 1.2 adds
+
+- A WASAPI backend on the same core, C API and snapshot model. It covers:
+  - render and capture endpoints;
+  - shared- and exclusive-mode formats, rates, channel layouts and IEC 61937 passthrough;
+  - the adapter's PnP identity;
+  - the Windows audio engine and its defaults;
+  - the Windows build and AppContainer.
+- The HDMI/DP sink chain on Windows: the monitor's EDID, joined to the endpoint by the driver's sink
+  information.
+- The watch on Windows (`IMMNotificationClient`). In dispatch mode, `ac_watch_fd` is an event handle.
+- Capture on Windows, with redaction. A Windows release zip.
+- `ac_version()`: the library's own version string, for consumers that must tell 1.1.x builds apart.
+
+## Compatibility
+
+- **C ABI:** `AC_ABI_VERSION` stays 1. The only new symbol is `ac_version`. `libaudiocaps.so.1` keeps its
+  soname. On Windows the library is `audiocaps.dll`, with `audiocaps.lib` and the same header.
+- **Snapshot schema:** 1.9.0, additive. The new enum values appear only in snapshots taken on Windows.
+  Linux goldens differ from v1.1.3 only in `schema_version`: 13 files, one line each.
+- **Linux behaviour:** unchanged. The Linux readers are behind `cfg(target_os = "linux")`, and the lab
+  gate and examples gate pass.
+
+## The gate (11.9), as run on 25 Dec 2026
+
+| Check | Where | Result |
+| --- | --- | --- |
+| fmt, clippy `-D warnings`, tests, cargo-deny, fuzz targets, SPDX headers | `lab-audiocaps-main` (`scripts/gate.sh`) | PASS |
+| Examples (C, C++, Python, .NET identical on three fixtures; valgrind) | `lab-audiocaps-main` (`scripts/gate-examples.sh`) | PASS |
+| Clippy `-D warnings` for `x86_64-pc-windows-gnu` | `lab-audiocaps-main` | clean |
+| Linux release tarball | `lab-audiocaps-main` (`build-portable.sh`, `package-release.sh`) | PASS |
+| CI: Linux without servers, Windows MSVC (fmt, clippy, tests, release build), Windows cross-check | GitHub Actions, every PR of Phase 11 | green |
+| Windows tests: `windows` (6 fixture replays), `wasapi_live`, `gaps`, every unit test | `lab-icesuite-lab-win11dev` (25H2, MSVC) | pass |
+| **Passive check**: a shared-mode stream plays while 5 full probes run, each with a cold matrix cache (`tests/wasapi_passive.rs`, `--ignored`) | Win11 guest | 5 probes in 2.83 s; device clock advanced 2.84 s; **0 underruns** |
+| Endpoints match Windows' list (`Get-PnpDevice -Class AudioEndpoint`) | Win11 guest | both endpoints, same names |
+| Device formats match the registry's `PKEY_AudioEngine_DeviceFormat` | Win11 guest | 2 ch 48 kHz 16-bit (out), 2 ch 44.1 kHz 16-bit (in): match |
+| CLI and C example: `package-windows.ps1` (version check; C example with MSVC `/W4 /WX` against the package, run on both Windows fixtures) | Win11 guest | PASS |
+| Capture → import (redaction check) → replay, no real IDs left | Win11 guest | pass |
+| Watch: a pending first snapshot fills in by itself; dispatch-mode event handle | Win11 guest | gen 2 about 100 ms after the initial snapshot; the handle is signalled |
+
+## What the lab does not cover
+
+The lab guest has QEMU's HDA codec and no HDMI receiver. **The HDMI/DP sink chain on Windows is covered by
+fixtures and unit tests only** (`synthetic-win-hdmi-tv`). Real hardware is the maintainer's
+[checklist](WINDOWS-HARDWARE-CHECKLIST.md): a receiver or TV, passthrough with a bitstreaming player,
+standby, exclusive mode refused, and the watch. No claim of real HDMI coverage is made until it is run.
+
+Other limits, all stated in WINDOWS.md:
+- `eld_valid` and devices behind the sink are `unknown` (no ELD, no CEC on Windows).
+- Bluetooth codecs are `unknown`.
+- Active probes and the software codec check are `not_implemented` on Windows.
+
+## Release steps (after the maintainer's yes)
+
+1. A release PR: workspace version 1.2.0, `Cargo.lock`, the CHANGELOG `[1.2.0]` section, and an approval
+   line in DECISIONS.
+2. After the merge, from the merge commit:
+   - the Linux tarball in `lab-audiocaps-main` (`build-portable.sh`, `package-release.sh`);
+   - the Windows zip in the Win11 guest (`cargo build --release`, `package-windows.ps1`);
+   - both with their `.sha256`.
+3. The coordinating session tags `v1.2.0` and publishes the release with both packages.
