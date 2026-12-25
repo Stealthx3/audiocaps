@@ -48,39 +48,80 @@ impl MatrixKey {
 /// Shared-mode and exclusive-mode answers.
 pub type MatrixAnswers = (Vec<FormatAnswer>, Vec<FormatAnswer>);
 
-/// Cached matrix answers by key.
+/// Cached matrix answers by key. The lock is held only to look up, store or drop entries, never
+/// while the matrix is asked, so a change callback's [`MatrixCache::forget`] never waits behind a
+/// fill.
 #[derive(Debug, Default)]
-pub struct MatrixCache(Mutex<HashMap<MatrixKey, MatrixAnswers>>);
+pub struct MatrixCache(Mutex<Inner>);
+
+#[derive(Debug, Default)]
+struct Inner {
+    map: HashMap<MatrixKey, MatrixAnswers>,
+    /// Bumped per endpoint by `forget`, for all by `clear`: a fill that started before a change
+    /// doesn't store its answers after it.
+    epochs: HashMap<String, u64>,
+    all: u64,
+}
+
+/// Where an endpoint's entries stood when a fill started (see [`MatrixCache::epoch`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Epoch(u64, u64);
 
 impl MatrixCache {
-    fn map(&self) -> std::sync::MutexGuard<'_, HashMap<MatrixKey, MatrixAnswers>> {
+    fn inner(&self) -> std::sync::MutexGuard<'_, Inner> {
         self.0.lock().unwrap_or_else(|p| p.into_inner())
     }
 
     /// The answers for exactly this key.
     pub fn get(&self, key: &MatrixKey) -> Option<MatrixAnswers> {
-        self.map().get(key).cloned()
+        self.inner().map.get(key).cloned()
+    }
+
+    /// Where an endpoint's entries stand now; take it before asking the matrix.
+    pub fn epoch(&self, id: &str) -> Epoch {
+        let i = self.inner();
+        Epoch(i.epochs.get(id).copied().unwrap_or(0), i.all)
     }
 
     /// Keeps answers. Older entries of the same endpoint go: a new sink or format replaces them.
     /// Each insert counts as a fill, so a watch whose last snapshot had the formats pending probes
     /// again.
     pub fn insert(&self, key: MatrixKey, answers: MatrixAnswers) {
-        let mut m = self.map();
-        m.retain(|k, _| k.id != key.id);
-        m.insert(key, answers);
-        drop(m);
+        let mut i = self.inner();
+        i.map.retain(|k, _| k.id != key.id);
+        i.map.insert(key, answers);
+        drop(i);
         FILLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Keeps answers read since `since`, unless the endpoint changed (`forget`, `clear`) meanwhile:
+    /// then they may describe the device as it was, and the next probe reads again. Returns whether
+    /// they were kept.
+    pub fn insert_since(&self, key: MatrixKey, answers: MatrixAnswers, since: Epoch) -> bool {
+        let mut i = self.inner();
+        let now = Epoch(i.epochs.get(&key.id).copied().unwrap_or(0), i.all);
+        if now != since {
+            return false;
+        }
+        i.map.retain(|k, _| k.id != key.id);
+        i.map.insert(key, answers);
+        drop(i);
+        FILLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        true
     }
 
     /// Drops every entry of an endpoint (a state or property change).
     pub fn forget(&self, id: &str) {
-        self.map().retain(|k, _| k.id != id);
+        let mut i = self.inner();
+        i.map.retain(|k, _| k.id != id);
+        *i.epochs.entry(id.to_string()).or_default() += 1;
     }
 
     /// Drops everything (a device added or removed).
     pub fn clear(&self) {
-        self.map().clear();
+        let mut i = self.inner();
+        i.map.clear();
+        i.all += 1;
     }
 }
 
@@ -144,6 +185,25 @@ mod tests {
         let mut port = tv.clone();
         port.sink.as_mut().unwrap().port_id = "0000000000000002".into();
         assert_ne!(MatrixKey::of(&tv), MatrixKey::of(&port));
+    }
+
+    #[test]
+    fn a_change_during_a_fill_keeps_its_answers_out() {
+        let cache = MatrixCache::default();
+        let tv = hdmi();
+        let started = cache.epoch(&tv.id);
+        // A state or property change arrives while the matrix is being asked.
+        cache.forget(&tv.id);
+        assert!(!cache.insert_since(MatrixKey::of(&tv), answers(&tv), started));
+        assert!(cache.get(&MatrixKey::of(&tv)).is_none());
+        // A fill that started after the change is kept; another endpoint's change doesn't matter.
+        let started = cache.epoch(&tv.id);
+        cache.forget("another endpoint");
+        assert!(cache.insert_since(MatrixKey::of(&tv), answers(&tv), started));
+        // clear() also counts as a change.
+        let started = cache.epoch(&tv.id);
+        cache.clear();
+        assert!(!cache.insert_since(MatrixKey::of(&tv), answers(&tv), started));
     }
 
     #[test]

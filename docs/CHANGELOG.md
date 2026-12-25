@@ -49,6 +49,16 @@ within v1).
   Changes drop that endpoint's cached format matrix. A finished background matrix read also triggers an
   update, so a watch's pending formats fill in by themselves. In dispatch mode, `ac_watch_fd` gives an
   event handle to wait on.
+- Windows: `audiocaps capture` writes the WASAPI dump, redacted, as `commands/wasapi.json`. It zeroes
+  EDID serials, replaces endpoint GUIDs, PnP instance suffixes and port IDs with placeholders, restores
+  renamed endpoint names to the driver's, and masks Bluetooth device names. Captures import and replay
+  on any OS.
+- Windows release package (`scripts/package-windows.ps1`): `audiocaps.exe`, `audiocaps.dll`,
+  `audiocaps.lib`, `audiocaps.h`, the schema, packs, docs and examples, in a zip with its SHA-256. The C
+  example builds with MSVC (`/W4 /WX`) and runs on the Windows fixtures from a clean folder. On Windows it
+  waits on the watch's event handle and asks the WASAPI paths. `docs/consumers.md` gains a Windows
+  section.
+- The library's soname is set on Linux targets only. MSVC used to warn about the flag.
 
 ## [1.1.3] - 2026-12-24
 

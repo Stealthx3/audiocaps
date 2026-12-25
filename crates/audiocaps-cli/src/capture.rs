@@ -9,6 +9,9 @@
 //! - `pactl` runs only when a PulseAudio socket exists, with autospawn disabled;
 //! - BlueZ is queried only when `org.bluez` already owns its bus name (no D-Bus activation).
 
+// On Windows the capture is the WASAPI dump; the Linux file and command capture isn't used there.
+#![cfg_attr(windows, allow(dead_code))]
+
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::{self, Read};
@@ -497,6 +500,75 @@ fn commands(st: &mut Staging, cec: bool) -> Vec<CapturedCommand> {
 
 /// Runs a capture and returns the tarball path.
 pub fn capture(opts: &Options) -> io::Result<PathBuf> {
+    #[cfg(windows)]
+    return capture_windows(opts);
+    #[cfg(not(windows))]
+    capture_linux(opts)
+}
+
+/// Windows: the WASAPI backend's full dump, redacted (`wasapi::redact`, then the host and user
+/// rules), as `commands/wasapi.json`. There are no files to copy, so `root/` stays empty.
+#[cfg(windows)]
+fn capture_windows(opts: &Options) -> io::Result<PathBuf> {
+    use audiocaps_backends::wasapi::{dump, live, redact};
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let stamp = crate::timefmt::stamp(now_ms / 1000);
+    let base = format!("audiocaps-capture-{}-{stamp}", sanitize(&opts.label));
+    fs::create_dir_all(&opts.out_dir)?;
+    let dir = opts.out_dir.join(format!(".{base}.staging"));
+    if dir.exists() {
+        fs::remove_dir_all(&dir)?;
+    }
+    fs::create_dir_all(dir.join("root"))?;
+    fs::create_dir_all(dir.join("commands"))?;
+    let host = std::env::var("COMPUTERNAME").ok();
+    let user = std::env::var("USERNAME").ok();
+    let redactor = Redactor::new(host.as_deref(), user.as_deref());
+    let mut d = live::read_live(&live::ReadOptions::all());
+    let mut notes = redact::redact(&mut d);
+    if opts.cec {
+        notes.push("--cec: Windows has no CEC API; nothing was sent".into());
+    }
+    let json = serde_json::to_string_pretty(&d).map_err(io::Error::other)?;
+    let file = format!("{}.json", dump::CAPTURE_NAME);
+    fs::write(
+        dir.join("commands").join(&file),
+        redactor.text(&json) + "\n",
+    )?;
+    let manifest = Manifest {
+        format: CAPTURE_FORMAT,
+        tool_version: env!("CARGO_PKG_VERSION").to_string(),
+        captured_at_ms: now_ms,
+        sandbox: CapturedSandbox::default(),
+        file_count: 0,
+        commands: vec![CapturedCommand {
+            name: dump::CAPTURE_NAME.into(),
+            argv: vec!["(in-process)".into(), "audiocaps wasapi reader".into()],
+            exit_code: Some(0),
+            output_file: Some(file),
+            skipped: None,
+        }],
+        redaction: RULES
+            .iter()
+            .chain(redact::RULES.iter())
+            .map(|s| s.to_string())
+            .collect(),
+        notes,
+    };
+    let mut m = serde_json::to_string_pretty(&manifest).map_err(io::Error::other)?;
+    m.push('\n');
+    fs::write(dir.join("manifest.json"), m)?;
+    let tarball = opts.out_dir.join(format!("{base}.tar.gz"));
+    crate::archive::write(&dir, &base, &tarball)?;
+    fs::remove_dir_all(&dir)?;
+    Ok(tarball)
+}
+
+#[cfg_attr(windows, allow(dead_code))]
+fn capture_linux(opts: &Options) -> io::Result<PathBuf> {
     let now_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)

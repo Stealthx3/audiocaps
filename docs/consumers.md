@@ -222,6 +222,38 @@ Findings (`ac_snapshot_findings_json`) explain the gaps in user-facing terms, wi
 the user's distribution. For example: the receiver supports TrueHD but the TV doesn't forward it
 over ARC; the Flatpak lacks `--socket=pulseaudio`; the Bluetooth codec plugin isn't installed.
 
+## Windows (1.2)
+
+The same header, the same calls and the same JSON. Windows is read through WASAPI. What each layer
+means there, and which fields Windows can't fill, is in [WINDOWS.md](WINDOWS.md).
+
+- **Files:** ship `bin\audiocaps.dll` next to your executable. Link against `lib\audiocaps.lib`, or load
+  the DLL with `LoadLibraryW` and `GetProcAddress`. `audiocaps.exe` is the CLI. `audiocaps capture` writes
+  a redacted capture for bug reports.
+- **Endpoints** have IDs `wasapi:{0.0.0.00000000}.{…}`, the MMDevice endpoint ID behind the prefix. Pass
+  that part to `IMMDeviceEnumerator::GetDevice` to open the same device yourself.
+- **Access paths** are `wasapi_shared`, through the audio engine with its mix format and resampling, and
+  `wasapi_exclusive`, straight to the driver. Ask `ac_can_play` with either, for example
+  `ac_can_play(snap, id, "wasapi_exclusive", "{\"codec\":\"eac3\",\"carrier\":{\"channels\":2,\"rate_hz\":192000}}", &why)`.
+- **Formats** come from `IsFormatSupported` answers, without opening a stream. The first probe in a
+  process may report the format layers as `unknown` (`timeout`) while they are read in the background
+  (about half a second per endpoint). A watch updates by itself once they are in, and later probes take a
+  few milliseconds.
+- **Watch:** thread mode works as on Linux. In dispatch mode, `ac_watch_fd` returns an auto-reset event
+  handle cast to `int`. Wait on it, then call `ac_watch_dispatch`:
+
+```c
+HANDLE h = (HANDLE)(intptr_t)ac_watch_fd(w);
+if (WaitForSingleObject(h, timeout_ms) == WAIT_OBJECT_0)
+    ac_watch_dispatch(w);
+```
+
+- **HDMI/DP:** the sink record comes from the monitor's EDID, joined to the endpoint by what the driver
+  reports. `sink_presence.eld_valid` is always `unknown`, because Windows has no ELD. Devices behind
+  the sink (ARC/eARC) are `unknown` too, because there is no CEC API.
+- **Python and .NET:** load `audiocaps.dll` (`ctypes.CDLL("audiocaps.dll")`,
+  `[DllImport("audiocaps")]`). The function names and types are the same.
+
 ## Sandboxes
 
 The library runs entirely in your process. It has no daemon and no host service. What it can see
