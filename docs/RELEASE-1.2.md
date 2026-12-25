@@ -56,6 +56,9 @@ Other limits, all stated in WINDOWS.md:
 - `eld_valid` and devices behind the sink are `unknown` (no ELD, no CEC on Windows).
 - Bluetooth codecs are `unknown`.
 - Active probes and the software codec check are `not_implemented` on Windows.
+- `audiocaps.dll` and `audiocaps.exe` need Microsoft's x64 Visual C++ runtime (`VCRUNTIME140.dll`). 1.2 documents
+  it ([consumers.md](consumers.md#windows-12)) rather than rebuilding, so the released exe is the one the
+  maintainer tests on hardware; a statically linked runtime is planned for 1.3.
 
 ## Release steps (after the maintainer's yes)
 
