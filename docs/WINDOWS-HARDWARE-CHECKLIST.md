@@ -13,6 +13,9 @@ session. Nothing here changes Windows' audio settings unless a step says so.
 
 - Note the GPU, its driver version, the receiver or TV model and how they're connected: direct, through a
   receiver, or ARC/eARC.
+- These notes, `dump.json` and `probe.json` stay on your machine. Don't commit them or attach them anywhere
+  public: they identify your hardware (PII Redaction Standard). If an issue ever needs a dump, use
+  `audiocaps capture`, which redacts by default, and check its report first.
 - Have the receiver's spec sheet ready for its supported formats.
 - Leave a long piece of music playing in any player for the passive checks.
 
