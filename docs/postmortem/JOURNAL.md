@@ -24,3 +24,4 @@
 - 2026-12-25 · claude-code · WS3-11.6 · lab: win11dev (virsh start, interim OK) for the watch and FFI handle tests; lab-audiocaps-main for the gate; both shut down
 - 2026-12-25 · claude-code · WS3-11.7 · lab: win11dev (virsh start, interim OK) for capture and the Windows package; lab-audiocaps-main for the gate, examples gate and Linux package; both shut down
 - 2026-12-25 · claude-code · WS3-11.9 · Phase 11 gate met: Linux gate/examples/package PASS, Windows tests, passive check 0 underruns, package PASS (docs/RELEASE-1.2.md); win11dev and lab-audiocaps-main shut down
+- 2026-12-25 · claude-code · REL-1.2 · release PR 1.2.0 on hold; lab-audiocaps-main for the lock and gate, shut down

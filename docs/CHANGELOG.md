@@ -8,6 +8,10 @@ within v1).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-25
+
+AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive), no change to Linux behaviour.
+
 ### Added
 
 - `const char *ac_version(void)`: the library's own version string, for example `"1.2.0"`. It's static,
