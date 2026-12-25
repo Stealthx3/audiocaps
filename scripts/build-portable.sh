@@ -9,6 +9,11 @@ cd "$(dirname "$0")/.."
 img=docker.io/library/ubuntu:24.04
 toolchain="$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
 mkdir -p target/portable "$HOME/.cache/audiocaps-portable/cargo" "$HOME/.cache/audiocaps-portable/rustup"
+# Drop the previous build's binaries first, so a failed build leaves nothing for package-release.sh.
+rm -f target/portable/audiocaps target/portable/libaudiocaps.so.1
+# The container's packages, the toolchain and the release build need a few GiB.
+. scripts/free-space.sh
+need_free_gb 6 target "$HOME/.cache/audiocaps-portable" "${XDG_DATA_HOME:-$HOME/.local/share}/containers"
 podman run --rm --userns=keep-id -u 0 \
   -v "$PWD:/src:Z" -v "$HOME/.cache/audiocaps-portable/cargo:/cargo:Z" \
   -v "$HOME/.cache/audiocaps-portable/rustup:/rustup:Z" \

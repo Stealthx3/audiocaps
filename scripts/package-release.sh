@@ -12,6 +12,8 @@ name="audiocaps-$version-linux-x86_64"
 P=target/portable
 D="target/dist/$name"
 [ -x "$P/audiocaps" ] && [ -f "$P/libaudiocaps.so.1" ] || { echo "run scripts/build-portable.sh first" >&2; exit 1; }
+. scripts/free-space.sh
+need_free_gb 1 target
 rm -rf target/dist; mkdir -p "$D"/{bin,lib,include,share/audiocaps,share/doc/audiocaps}
 
 install -m755 "$P/audiocaps" "$D/bin/"
