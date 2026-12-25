@@ -126,8 +126,15 @@ link (HDMI and HDMI Forum VSDB) and quirks come from the EDID, as on Linux.
   - Because only the reader is Windows-only, the whole Windows assembly is tested on Linux from fixtures.
 - EDID bytes go through the existing `audiocaps-parse` EDID/CTA-861 parser, so a TV reads the same on both
   systems.
-- Watch: `IMMNotificationClient` (device added, removed, state, default, property changes) triggers a re-probe
-  of the watched scope.
+- Watch (11.6, `wasapi::notify`): an `IMMNotificationClient` on the watch thread. A device added or removed,
+  a state, default or property change all re-probe the watched scope, with the cause `WindowsDevice`.
+  - State, property, add and remove events drop that endpoint's cached matrix.
+  - A finished background matrix read also re-probes, so a watch whose first snapshot had the formats
+    pending catches up by itself. In the lab guest, generation 2 arrived about 100 ms after the initial
+    snapshot.
+  - Registering the client changes nothing about the devices.
+  - `ac_watch_fd` in dispatch mode is an auto-reset event handle; a test on Windows waits on it and
+    dispatches.
 - CLI and C API: unchanged; `ac_context_new_fixture` accepts a Windows dump directory.
 
 ## Testing

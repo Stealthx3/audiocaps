@@ -716,6 +716,41 @@ pub unsafe extern "C" fn ac_watch_free(w: *mut AcWatch) {
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
+    #[test]
+    fn dispatch_mode_signals_an_event_handle_on_windows() {
+        use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
+        use windows::Win32::System::Threading::WaitForSingleObject;
+        unsafe extern "C" fn cb(user: *mut c_void, _s: *const AcSnapshot, _d: *const c_char) {
+            // SAFETY: `user` is the counter below, alive for the watch.
+            unsafe { *(user as *mut u32) += 1 };
+        }
+        let mut seen = 0u32;
+        // SAFETY: valid arguments; everything is freed before the test returns.
+        unsafe {
+            let ctx = ac_context_new();
+            assert!(!ctx.is_null());
+            let w = ac_watch_new(
+                ctx,
+                std::ptr::null(),
+                std::ptr::null(),
+                AC_WATCH_DISPATCH,
+                Some(cb),
+                (&mut seen as *mut u32).cast(),
+            );
+            assert!(!w.is_null(), "{:?}", CStr::from_ptr(ac_last_error()));
+            let fd = ac_watch_fd(w);
+            assert_ne!(fd, -1);
+            // The initial snapshot sets the event.
+            let h = HANDLE(fd as isize as *mut c_void);
+            assert_eq!(WaitForSingleObject(h, 10_000), WAIT_OBJECT_0);
+            assert!(ac_watch_dispatch(w) >= 1);
+            ac_watch_free(w);
+            ac_context_free(ctx);
+        }
+        assert!(seen >= 1);
+    }
+
     #[test]
     fn options_parse() {
         assert!(parse_options(None).unwrap().default_deadline.is_some());

@@ -21,3 +21,4 @@
 - 2026-12-24 · claude-code · WS3-11.3 · lab: lab-icesuite-lab-win11dev started with virsh under the coordinator's interim OK (IceSuite 1 guest, 81 GB free), wasapi-dump on QEMU HDA, shut down with win11-dev.sh down; lab-audiocaps-main for Linux tests, shut down
 - 2026-12-25 · claude-code · WS3-11.4 · lab: win11dev (virsh start, interim OK) for live probes; lab-audiocaps-main for the Linux gate; both shut down
 - 2026-12-25 · claude-code · WS3-11.5 · lab: lab-audiocaps-main for the Linux gate (IceSuite at 2 with it), shut down
+- 2026-12-25 · claude-code · WS3-11.6 · lab: win11dev (virsh start, interim OK) for the watch and FFI handle tests; lab-audiocaps-main for the gate; both shut down

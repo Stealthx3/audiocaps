@@ -113,10 +113,10 @@ impl ReadOptions {
 }
 
 /// COM for this thread, undone on drop when this call started it.
-struct Com(bool);
+pub(crate) struct Com(bool);
 
 impl Com {
-    fn init() -> Result<Self, String> {
+    pub(crate) fn init() -> Result<Self, String> {
         // SAFETY: plain COM initialization; RPC_E_CHANGED_MODE means the app already chose STA,
         // which works for these calls, and then COM stays the app's to undo.
         let hr = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };

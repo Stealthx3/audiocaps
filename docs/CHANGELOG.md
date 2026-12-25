@@ -39,6 +39,11 @@ within v1).
 - Windows: the format-matrix cache keys on the jack's connection state and the driver's sink information
   (manufacturer, product and port ID), as well as the endpoint and its formats. Another TV or receiver on
   the same output is never served the previous sink's answers.
+- Windows: the watch. An `IMMNotificationClient` re-probes the watched scope when a device is added or
+  removed, or when its state, the default or a property changes. The new cause is `WindowsDevice`.
+  Changes drop that endpoint's cached format matrix. A finished background matrix read also triggers an
+  update, so a watch's pending formats fill in by themselves. In dispatch mode, `ac_watch_fd` gives an
+  event handle to wait on.
 
 ## [1.1.3] - 2026-12-24
 

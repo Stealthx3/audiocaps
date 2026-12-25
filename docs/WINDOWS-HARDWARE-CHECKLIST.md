@@ -57,6 +57,14 @@ order for the IDs is the most likely difference.
 
 **Report:** the `present` value in each state, and whether the endpoint turned `unplugged`.
 
+## 4b. The watch follows changes
+
+1. Run `audiocaps watch` and leave it open.
+2. Turn the receiver or TV off and on, unplug and replug HDMI, and change the default output in Sound
+   settings, then change it back.
+3. Each change should print an update with the cause `WindowsDevice` within about a second. After a TV or
+   receiver swap, the HDMI endpoint's formats should follow the new sink.
+
 ## 5. Exclusive mode refused
 
 1. Sound settings → the HDMI device → Properties → Advanced: turn off "Allow applications to take exclusive

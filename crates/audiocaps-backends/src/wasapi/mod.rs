@@ -13,8 +13,29 @@ pub mod dump;
 #[cfg(windows)]
 pub mod live;
 pub mod matrix;
+#[cfg(windows)]
+pub(crate) mod notify;
 pub(crate) mod sink;
 pub mod wave;
+
+/// MMDevice change notifications for the watch (Windows); off Windows there are none.
+#[cfg(windows)]
+pub(crate) use notify::DeviceEvents;
+
+/// No MMDevice off Windows.
+#[cfg(not(windows))]
+pub(crate) enum DeviceEvents {}
+
+#[cfg(not(windows))]
+impl DeviceEvents {
+    pub(crate) fn open() -> Option<Self> {
+        None
+    }
+
+    pub(crate) fn fired(&self) -> bool {
+        match *self {}
+    }
+}
 
 /// Whether a probe of `root` goes through this backend: the live system on Windows, or a fixture
 /// captured on Windows (it holds `commands/wasapi.json`).
