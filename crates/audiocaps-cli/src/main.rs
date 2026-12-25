@@ -51,6 +51,9 @@ USAGE:
       what answered.
   audiocaps alsa-dump
       Print what the ALSA backend reads on this system (same passive rules as a probe).
+  audiocaps wasapi-dump
+      Windows: print what the WASAPI backend reads (endpoints, the format matrix, jacks, sink
+      information, PnP devices, monitors' EDIDs). Passive: no stream is opened.
   audiocaps server-dump <pipewire|pulse>
   audiocaps server-dump pw-dump <FILE>
   audiocaps server-dump pactl <INFO-FILE> <LIST-FILE>
@@ -89,6 +92,7 @@ fn main() -> ExitCode {
             );
             Ok(())
         }
+        Some("wasapi-dump") => cmd_wasapi_dump(),
         Some("server-dump") => cmd_server_dump(&args[1..]),
         Some("cec-dump") => audiocaps_backends::cec::read_live()
             .map(|d| {
@@ -364,4 +368,20 @@ fn cmd_check(dir: &str) -> Result<(), String> {
     } else {
         Err(format!("redaction check failed:\n  {}", leaks.join("\n  ")))
     }
+}
+
+#[cfg(windows)]
+fn cmd_wasapi_dump() -> Result<(), String> {
+    use audiocaps_backends::wasapi::live;
+    let d = live::read_live(&live::ReadOptions::all());
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&d).expect("dump serializes")
+    );
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn cmd_wasapi_dump() -> Result<(), String> {
+    Err("wasapi-dump runs on Windows only".into())
 }
