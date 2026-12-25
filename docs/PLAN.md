@@ -89,3 +89,15 @@ Open items (not phase tasks):
 - [x] **10.3** `ac_can_play` checks the passthrough carrier's rate and channels
 - [x] **10.4** The watch re-probes on ALSA control events (ELD, HDMI/DP jack)
 - [x] **10.5** Gate: tests, goldens, the examples on the 1.1 library, the ALSA-only watch in the lab
+
+## Phase 11 — Windows: WASAPI backend (WS3, release 1.2)
+
+- [x] **11.1** Plan: design calls, the Windows layer map and the fields Windows can't fill (`docs/WINDOWS.md`)
+- [ ] **11.2** Builds on Windows: Linux backends behind `cfg(target_os = "linux")`, schema 1.9.0 enum values, Windows cross-check and a Windows CI job
+- [ ] **11.3** WASAPI reader and dump: endpoints, property stores, jack descriptions, the shared and exclusive format matrix, PnP IDs
+- [ ] **11.4** Assembly from the dump: layers, effective sets per WASAPI access path, path reports; fixture tests on every OS
+- [ ] **11.5** HDMI/DP sink chain: EDID via SetupAPI joined by the jack's sink information; fixtures with captured property sets and EDIDs
+- [ ] **11.6** Watch via `IMMNotificationClient`; `ac_watch_fd` event handle in dispatch mode
+- [ ] **11.7** Capture on Windows, CLI, `audiocaps.dll` and the C example built with MSVC; consumer docs for Windows
+- [ ] **11.8** Hardware checklist for a real receiver and TV (`docs/WINDOWS-HARDWARE-CHECKLIST.md`)
+- [ ] **11.9** Gate: fmt, clippy, tests and cargo-deny clean on Linux and Windows; CI green on both; in the Windows 11 lab guest the CLI and C example run, endpoints and formats match the Sound control panel, and playing audio isn't disturbed; Linux goldens unchanged; HDMI covered by fixtures only, with no hardware claim
