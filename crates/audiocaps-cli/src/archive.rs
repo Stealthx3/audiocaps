@@ -80,7 +80,7 @@ pub fn extract(tarball: &Path, dest: &Path) -> io::Result<usize> {
                 if let Some(p) = out.parent() {
                     fs::create_dir_all(p)?;
                 }
-                std::os::unix::fs::symlink(&target, &out)?;
+                crate::capture::symlink(&target, &out)?;
             }
             other => {
                 return Err(bad(format!(

@@ -12,6 +12,7 @@
 //!
 //! `/dev/cecN` is opened directly here; it is the one device node the library may open, and only
 //! on this opt-in path.
+#![cfg_attr(not(target_os = "linux"), allow(dead_code, unused_imports))]
 
 use std::time::Duration;
 
@@ -48,6 +49,7 @@ pub struct CecAdapter {
 }
 
 /// Lists CEC device nodes (`/dev/cec*`) without opening them.
+#[cfg(target_os = "linux")]
 fn nodes() -> Vec<String> {
     let mut v: Vec<String> = std::fs::read_dir("/dev")
         .map(|rd| {
@@ -62,6 +64,7 @@ fn nodes() -> Vec<String> {
 }
 
 /// Reads every configured CEC adapter.
+#[cfg(target_os = "linux")]
 pub fn read_live() -> Result<CecDump, (UnknownReason, String)> {
     let nodes = nodes();
     if nodes.is_empty() {
@@ -77,6 +80,7 @@ pub fn read_live() -> Result<CecDump, (UnknownReason, String)> {
     Ok(dump)
 }
 
+#[cfg(target_os = "linux")]
 fn read_adapter(node: &str) -> CecAdapter {
     use cec_linux::{CecDevice as Dev, CecLogicalAddress as La, CecOpcode as Op};
     let mut a = CecAdapter {
@@ -170,4 +174,13 @@ fn read_adapter(node: &str) -> CecAdapter {
         });
     }
     a
+}
+
+#[cfg(not(target_os = "linux"))]
+/// No CEC API off Linux.
+pub fn read_live() -> Result<CecDump, (UnknownReason, String)> {
+    Err((
+        UnknownReason::NotExposed,
+        "this system has no CEC API".into(),
+    ))
 }

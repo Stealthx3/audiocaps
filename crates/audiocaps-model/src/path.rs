@@ -22,6 +22,10 @@ pub enum AccessPath {
     PipeWire,
     /// JACK (jack2 or pipewire-jack).
     Jack,
+    /// WASAPI in shared mode, through the Windows audio engine (schema 1.9.0).
+    WasapiShared,
+    /// WASAPI in exclusive mode, straight to the driver (schema 1.9.0).
+    WasapiExclusive,
 }
 
 /// What survives every layer for one access path.

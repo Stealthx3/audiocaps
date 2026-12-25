@@ -211,13 +211,14 @@ pub fn global(s: &Snapshot) -> Facts {
                 Sandbox::None => "none",
                 Sandbox::Flatpak { .. } => "flatpak",
                 Sandbox::Snap { .. } => "snap",
+                Sandbox::AppContainer => "app_container",
             })
         });
         f.set_value("g.sandbox.missing", &env.sandbox, |sb| match sb {
             Sandbox::Flatpak { missing, .. } | Sandbox::Snap { missing, .. } => {
                 json!(missing.iter().map(|g| &g.permission).collect::<Vec<_>>())
             }
-            Sandbox::None => json!([]),
+            Sandbox::None | Sandbox::AppContainer => json!([]),
         });
         if let Some(available) = env.realtime.as_ref().and_then(|r| r.available) {
             f.set("g.realtime.available", json!(available));
@@ -226,7 +227,7 @@ pub fn global(s: &Snapshot) -> Facts {
             Sandbox::Flatpak { missing, .. } | Sandbox::Snap { missing, .. } => {
                 json!(missing.iter().map(|g| &g.fix).collect::<Vec<_>>())
             }
-            Sandbox::None => json!([]),
+            Sandbox::None | Sandbox::AppContainer => json!([]),
         });
     }
     let read: Vec<&audiocaps_model::ServerState> = s

@@ -33,6 +33,8 @@ pub struct DirEntry {
 }
 
 /// The system being probed.
+// One per probe context; `PathBuf`s are larger on Windows, which is all that makes the variants differ.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone)]
 pub enum SystemRoot {
     /// The running system.
@@ -174,12 +176,17 @@ impl SystemRoot {
     /// Whether `path` is a Unix socket (following symlinks). Fixtures hold no sockets, so there it
     /// means the path exists (captures record socket paths as placeholders).
     pub fn is_socket(&self, path: &str) -> bool {
-        use std::os::unix::fs::FileTypeExt;
         match self {
-            Self::Live => relative(path)
-                .ok()
-                .and_then(|r| fs::metadata(Path::new("/").join(r)).ok())
-                .is_some_and(|m| m.file_type().is_socket()),
+            #[cfg(unix)]
+            Self::Live => {
+                use std::os::unix::fs::FileTypeExt;
+                relative(path)
+                    .ok()
+                    .and_then(|r| fs::metadata(Path::new("/").join(r)).ok())
+                    .is_some_and(|m| m.file_type().is_socket())
+            }
+            #[cfg(not(unix))]
+            Self::Live => false,
             Self::Fixture(_) => self.exists(path),
         }
     }

@@ -15,6 +15,10 @@ audiocaps-parse.workspace = true
 audiocaps-rules.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
+
+# The Linux backends (decision of 24 Dec: Linux-only, so the core builds on Windows).
+[target.'cfg(target_os = "linux")'.dependencies]
 alsa.workspace = true
 pipewire.workspace = true
 libpulse-binding.workspace = true
@@ -23,7 +27,6 @@ jack.workspace = true
 zbus.workspace = true
 zruntime.workspace = true
 cec_linux.workspace = true
-sha2.workspace = true
 
 [lints]
 workspace = true

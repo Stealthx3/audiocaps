@@ -160,7 +160,8 @@ ac_watch *ac_watch_new(ac_context *ctx,
                        ac_watch_callback cb,
                        void *user);
 
-// The fd to poll for readability in dispatch mode (-1 in thread mode).
+// The fd to poll for readability in dispatch mode (-1 in thread mode). On Windows it is an
+// auto-reset event handle cast to `int`: wait on `(HANDLE)(intptr_t)fd`.
 //
 // # Safety
 // `w` must be a valid watch.

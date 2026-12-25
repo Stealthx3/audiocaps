@@ -93,7 +93,7 @@ Open items (not phase tasks):
 ## Phase 11 — Windows: WASAPI backend (WS3, release 1.2)
 
 - [x] **11.1** Plan: design calls, the Windows layer map and the fields Windows can't fill (`docs/WINDOWS.md`)
-- [ ] **11.2** Builds on Windows: Linux backends behind `cfg(target_os = "linux")`, schema 1.9.0 enum values, Windows cross-check and a Windows CI job
+- [x] **11.2** Builds on Windows: Linux backends behind `cfg(target_os = "linux")`, schema 1.9.0 enum values, Windows cross-check and a Windows CI job
 - [ ] **11.3** WASAPI reader and dump: endpoints, property stores, jack descriptions, the shared and exclusive format matrix, PnP IDs
 - [ ] **11.4** Assembly from the dump: layers, effective sets per WASAPI access path, path reports; fixture tests on every OS
 - [ ] **11.5** HDMI/DP sink chain: EDID via SetupAPI joined by the jack's sink information; fixtures with captured property sets and EDIDs

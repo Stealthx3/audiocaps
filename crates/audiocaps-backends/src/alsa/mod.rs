@@ -9,6 +9,14 @@
 //!   and channel maps, and closes it again without installing any parameters. Control devices are
 //!   read, never written.
 
+#[cfg(target_os = "linux")]
+pub mod active;
+#[cfg(not(target_os = "linux"))]
+#[path = "active_other.rs"]
 pub mod active;
 pub mod dump;
+#[cfg(target_os = "linux")]
+pub mod live;
+#[cfg(not(target_os = "linux"))]
+#[path = "live_other.rs"]
 pub mod live;

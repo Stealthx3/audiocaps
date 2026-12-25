@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# CI for the Windows build (WS3). The Linux build and its gates run in the lab VMs (docs/LAB.md),
+# because they need the ALSA, PipeWire and PulseAudio development libraries and real servers.
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+jobs:
+  windows:
+    # Meant as a required check for merges; making it one is a branch-protection setting, the maintainer's.
+    name: Windows (MSVC) — required
+    runs-on: windows-latest
+    steps:
+      # Captured Linux fixtures hold sysfs symlinks; keep them links on the runner.
+      - run: git config --global core.symlinks true
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: cargo build --release --locked -p audiocaps-cli -p audiocaps-ffi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audiocaps-windows-x86_64
+          path: |
+            target/release/audiocaps.exe
+            target/release/audiocaps.dll
+            target/release/audiocaps.dll.lib
+            include/audiocaps.h
+  cross-check:
+    name: Windows cross-check from Linux (GNU) — required
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add x86_64-pc-windows-gnu
+      - run: cargo check --workspace --all-targets --locked --target x86_64-pc-windows-gnu

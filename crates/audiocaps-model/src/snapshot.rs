@@ -221,6 +221,8 @@ pub enum DistroFamily {
     Suse,
     /// Anything else (generic hints).
     Other,
+    /// Windows (schema 1.9.0).
+    Windows,
 }
 
 /// Sandbox type and what it grants.
@@ -247,6 +249,9 @@ pub enum Sandbox {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         missing: Vec<crate::detail::PermissionGap>,
     },
+    /// A Windows AppContainer (MSIX or UWP package; schema 1.9.0). Its capabilities aren't read in
+    /// 1.2.
+    AppContainer,
 }
 
 /// Sound servers and services.
@@ -263,6 +268,8 @@ pub enum SoundServer {
     Jack,
     /// BlueZ.
     Bluez,
+    /// The Windows audio engine (`audiosrv`, `audiodg`; schema 1.9.0).
+    WindowsAudio,
 }
 
 /// Whether a server is present, and what it reports about itself.

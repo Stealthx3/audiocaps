@@ -268,7 +268,7 @@ impl Ctx<'_> {
         let env = self.res.environment.as_ref()?;
         let missing = match env.sandbox.known()? {
             Sandbox::Flatpak { missing, .. } | Sandbox::Snap { missing, .. } => missing,
-            Sandbox::None => return None,
+            Sandbox::None | Sandbox::AppContainer => return None,
         };
         missing
             .iter()

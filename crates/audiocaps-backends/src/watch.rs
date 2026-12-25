@@ -21,6 +21,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use audiocaps_model::{LayerKind, ProbeScope, Snapshot, SnapshotDiff};
+#[cfg(target_os = "linux")]
 use nix::sys::inotify::{AddWatchFlags, InitFlags, Inotify};
 
 use crate::probe::{Prefilled, probe_inner};
@@ -46,16 +47,70 @@ pub enum Cause {
 }
 
 /// Whether an ALSA control event can change a sink: the `ELD` control, or an HDMI/DP jack.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) fn sink_control(name: &str) -> bool {
     name == "ELD"
         || (name.ends_with(" Jack") && (name.starts_with("HDMI") || name.starts_with("DP")))
 }
 
 /// One card's control interface, subscribed to events.
+#[cfg(target_os = "linux")]
 struct CtlEvents {
     ctl: alsa::ctl::Ctl,
 }
 
+/// No ALSA control interfaces off Linux.
+#[cfg(not(target_os = "linux"))]
+enum CtlEvents {}
+
+#[cfg(not(target_os = "linux"))]
+impl CtlEvents {
+    fn open_all() -> Vec<Self> {
+        vec![]
+    }
+
+    fn drain(&self) -> bool {
+        match *self {}
+    }
+}
+
+/// Sound device nodes appearing or disappearing: an inotify watch on `/dev/snd`.
+#[cfg(target_os = "linux")]
+struct DevWatch(Inotify);
+
+#[cfg(target_os = "linux")]
+impl DevWatch {
+    fn open() -> Option<Self> {
+        let i = Inotify::init(InitFlags::IN_NONBLOCK | InitFlags::IN_CLOEXEC).ok()?;
+        i.add_watch(
+            "/dev/snd",
+            AddWatchFlags::IN_CREATE | AddWatchFlags::IN_DELETE,
+        )
+        .ok()?;
+        Some(Self(i))
+    }
+
+    fn fired(&self) -> bool {
+        self.0.read_events().is_ok_and(|ev| !ev.is_empty())
+    }
+}
+
+/// No `/dev/snd` off Linux.
+#[cfg(not(target_os = "linux"))]
+enum DevWatch {}
+
+#[cfg(not(target_os = "linux"))]
+impl DevWatch {
+    fn open() -> Option<Self> {
+        None
+    }
+
+    fn fired(&self) -> bool {
+        match *self {}
+    }
+}
+
+#[cfg(target_os = "linux")]
 impl CtlEvents {
     /// Every card's control interface under `/dev/snd`.
     fn open_all() -> Vec<Self> {
@@ -171,7 +226,7 @@ const TICK: Duration = Duration::from_millis(1);
 const SETUP: Duration = Duration::from_millis(500);
 
 struct Sources {
-    inotify: Option<Inotify>,
+    inotify: Option<DevWatch>,
     /// Card control interfaces, when the scope has playback endpoints with the sink chain or ALSA.
     ctls: Option<Vec<CtlEvents>>,
     pw: Option<PwSession>,
@@ -186,17 +241,7 @@ impl Sources {
     fn open(root: &SystemRoot, scope: &ProbeScope) -> Self {
         let live = matches!(root, SystemRoot::Live);
         let endpoints = !scope.endpoint_classes.is_empty() && !scope.directions.is_empty();
-        let inotify = (live && endpoints)
-            .then(|| {
-                let i = Inotify::init(InitFlags::IN_NONBLOCK | InitFlags::IN_CLOEXEC).ok()?;
-                i.add_watch(
-                    "/dev/snd",
-                    AddWatchFlags::IN_CREATE | AddWatchFlags::IN_DELETE,
-                )
-                .ok()?;
-                Some(i)
-            })
-            .flatten();
+        let inotify = (live && endpoints).then(DevWatch::open).flatten();
         let sinks = live
             && endpoints
             && scope
@@ -289,8 +334,7 @@ impl Sources {
             }
         }
         if let Some(i) = &self.inotify
-            && let Ok(ev) = i.read_events()
-            && !ev.is_empty()
+            && i.fired()
         {
             causes.push(Cause::Kernel);
             // Cards may have come or gone.
