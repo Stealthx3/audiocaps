@@ -39,7 +39,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # Unit tests everywhere, plus the integration tests whose fixtures have no ':' paths.
       - run: cargo test --workspace --lib --bins --locked
-      - run: cargo test --locked -p audiocaps-backends --test gaps
+      - run: cargo test --locked -p audiocaps-backends --test gaps --test wasapi_live
       - run: cargo build --release --locked -p audiocaps-cli -p audiocaps-ffi
       - uses: actions/upload-artifact@v4
         with:

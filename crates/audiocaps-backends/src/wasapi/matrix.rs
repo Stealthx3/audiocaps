@@ -45,10 +45,26 @@ pub struct Depth {
 
 /// Depths asked: 16, 24 in 32, 32 and float 32.
 pub const DEPTHS: [Depth; 4] = [
-    Depth { bits: 16, valid: 16, float: false },
-    Depth { bits: 32, valid: 24, float: false },
-    Depth { bits: 32, valid: 32, float: false },
-    Depth { bits: 32, valid: 32, float: true },
+    Depth {
+        bits: 16,
+        valid: 16,
+        float: false,
+    },
+    Depth {
+        bits: 32,
+        valid: 24,
+        float: false,
+    },
+    Depth {
+        bits: 32,
+        valid: 32,
+        float: false,
+    },
+    Depth {
+        bits: 32,
+        valid: 32,
+        float: true,
+    },
 ];
 
 // Speaker bits (`SPEAKER_*` in ksmedia.h).
@@ -75,7 +91,10 @@ pub const LAYOUTS: [(&str, u32); 8] = [
     ("5.1", FL | FR | FC | LFE | SL | SR),
     ("7.1", FL | FR | FC | LFE | BL | BR | SL | SR),
     ("5.1.2", FL | FR | FC | LFE | SL | SR | TFL | TFR),
-    ("7.1.4", FL | FR | FC | LFE | BL | BR | SL | SR | TFL | TFR | TBL | TBR),
+    (
+        "7.1.4",
+        FL | FR | FC | LFE | BL | BR | SL | SR | TFL | TFR | TBL | TBR,
+    ),
 ];
 
 /// Every LPCM format of the matrix: each layout × depth × rate, as `WAVEFORMATEXTENSIBLE`.
@@ -138,8 +157,14 @@ mod tests {
         assert_eq!(v.len(), 8 * 4 * 13);
         let set: std::collections::HashSet<_> = v.iter().collect();
         assert_eq!(set.len(), v.len());
-        assert!(v.iter().all(|f| u32::from(f.channels) == f.channel_mask.unwrap().count_ones()));
-        assert_eq!(LAYOUTS.map(|(_, m)| m.count_ones()), [1, 2, 3, 4, 6, 8, 8, 12]);
+        assert!(
+            v.iter()
+                .all(|f| u32::from(f.channels) == f.channel_mask.unwrap().count_ones())
+        );
+        assert_eq!(
+            LAYOUTS.map(|(_, m)| m.count_ones()),
+            [1, 2, 3, 4, 6, 8, 8, 12]
+        );
     }
 
     #[test]

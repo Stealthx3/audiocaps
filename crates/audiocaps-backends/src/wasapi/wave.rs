@@ -14,7 +14,10 @@ use super::matrix::TAG_EXTENSIBLE;
 /// Parses format bytes; `None` when too short for what they claim.
 pub fn parse(b: &[u8]) -> Option<WaveFormat> {
     let u16_at = |o: usize| b.get(o..o + 2).map(|s| u16::from_le_bytes([s[0], s[1]]));
-    let u32_at = |o: usize| b.get(o..o + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]));
+    let u32_at = |o: usize| {
+        b.get(o..o + 4)
+            .map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
+    };
     let tag = u16_at(0)?;
     let mut f = WaveFormat {
         tag,
@@ -126,7 +129,9 @@ mod tests {
     #[test]
     fn a_plain_waveformatex_parses() {
         // 2 ch, 48 kHz, 16-bit PCM, cbSize 0.
-        let b = [1, 0, 2, 0, 0x80, 0xBB, 0, 0, 0, 0xEE, 2, 0, 4, 0, 16, 0, 0, 0];
+        let b = [
+            1, 0, 2, 0, 0x80, 0xBB, 0, 0, 0, 0xEE, 2, 0, 4, 0, 16, 0, 0, 0,
+        ];
         let f = parse(&b).unwrap();
         assert_eq!((f.tag, f.channels, f.rate, f.bits), (1, 2, 48_000, 16));
         assert_eq!(f.subformat, None);
@@ -135,7 +140,11 @@ mod tests {
 
     #[test]
     fn guids_keep_their_text() {
-        for g in [matrix::SUBTYPE_PCM, matrix::SUBTYPE_EAC3, matrix::SUBTYPE_TRUEHD] {
+        for g in [
+            matrix::SUBTYPE_PCM,
+            matrix::SUBTYPE_EAC3,
+            matrix::SUBTYPE_TRUEHD,
+        ] {
             assert_eq!(guid_string(&guid_bytes(g)), g);
         }
         // KSDATAFORMAT_SUBTYPE_PCM starts 01 00 00 00 in memory.

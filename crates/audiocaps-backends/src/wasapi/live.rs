@@ -4,6 +4,11 @@
 //! property stores, `IsFormatSupported` answers for the query matrix, jack descriptions through the
 //! device topology, the adapter's PnP properties, and monitors' EDIDs through SetupAPI. Nothing is
 //! written. Every failure is recorded in the dump, never raised.
+//!
+//! This module is the backend's Win32/COM boundary, so it allows `unsafe`; each block says why it
+//! holds.
+
+#![allow(unsafe_code)]
 
 use std::ffi::c_void;
 
@@ -18,19 +23,27 @@ use windows::Win32::Devices::FunctionDiscovery::{
 };
 use windows::Win32::Devices::Properties::{
     DEVPKEY_Device_DriverInfPath, DEVPKEY_Device_DriverProvider, DEVPKEY_Device_DriverVersion,
-    DEVPKEY_Device_EnumeratorName, DEVPKEY_Device_HardwareIds, DEVPROPKEY, DEVPROPTYPE,
+    DEVPKEY_Device_EnumeratorName, DEVPKEY_Device_HardwareIds, DEVPROPTYPE,
 };
-use windows::Win32::Foundation::{CloseHandle, HANDLE, RPC_E_CHANGED_MODE, S_FALSE, S_OK};
+use windows::Win32::Foundation::{
+    CloseHandle, DEVPROPKEY, HANDLE, PROPERTYKEY, RPC_E_CHANGED_MODE, S_FALSE, S_OK,
+};
 use windows::Win32::Media::Audio::{
     AUDCLNT_E_UNSUPPORTED_FORMAT, AUDCLNT_SHAREMODE, AUDCLNT_SHAREMODE_EXCLUSIVE,
-    AUDCLNT_SHAREMODE_SHARED, DEVICE_STATE_ACTIVE, DEVICE_STATE_DISABLED, DEVICE_STATE_NOTPRESENT,
-    DEVICE_STATEMASK_ALL, EDataFlow, ERole, IAudioClient, IConnector, IDeviceTopology,
-    IKsJackDescription, IKsJackSinkInformation, IMMDevice, IMMDeviceEnumerator, IMMEndpoint, IPart,
-    KSJACK_DESCRIPTION, KSJACK_SINK_INFORMATION, MMDeviceEnumerator, PKEY_AudioEndpoint_Disable_SysFx,
-    PKEY_AudioEndpoint_FormFactor, PKEY_AudioEndpoint_JackSubType, PKEY_AudioEngine_DeviceFormat,
-    WAVEFORMATEX, eAll, eCapture, eCommunications, eConsole, eMultimedia, eRender,
+    AUDCLNT_SHAREMODE_SHARED, DEVICE_STATE, DEVICE_STATE_ACTIVE, DEVICE_STATE_DISABLED,
+    DEVICE_STATE_NOTPRESENT, DEVICE_STATEMASK_ALL, EDataFlow, ERole, IAudioClient, IConnector,
+    IDeviceTopology, IMMDevice, IMMDeviceEnumerator, IMMEndpoint, IPart, MMDeviceEnumerator,
+    PKEY_AudioEndpoint_Disable_SysFx, PKEY_AudioEndpoint_FormFactor,
+    PKEY_AudioEndpoint_JackSubType, PKEY_AudioEngine_DeviceFormat, WAVEFORMATEX, eAll, eCapture,
+    eCommunications, eConsole, eMultimedia, eRender,
+};
+use windows::Win32::Media::KernelStreaming::{
+    IKsJackDescription, IKsJackSinkInformation, KSJACK_DESCRIPTION, KSJACK_SINK_INFORMATION,
 };
 use windows::Win32::Security::{GetTokenInformation, TOKEN_QUERY, TokenIsAppContainer};
+use windows::Win32::System::Com::StructuredStorage::{
+    PROPVARIANT, PropVariantClear, PropVariantToStringAlloc, PropVariantToUInt32,
+};
 use windows::Win32::System::Com::{
     CLSCTX_ALL, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
     CoTaskMemFree, CoUninitialize, STGM_READ,
@@ -39,7 +52,7 @@ use windows::Win32::System::Registry::{
     HKEY, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_SZ, RegCloseKey, RegGetValueW, RegQueryValueExW,
 };
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
-use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, PROPERTYKEY};
+use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
 use windows::core::{Interface, PCWSTR, PWSTR, w};
 
 use super::dump::{
@@ -114,7 +127,10 @@ pub fn read_live(opts: &ReadOptions) -> WasapiDump {
         match unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) } {
             Ok(e) => e,
             Err(e) => {
-                dump.errors.push(format!("CoCreateInstance(MMDeviceEnumerator): {}", hresult(e.code().0)));
+                dump.errors.push(format!(
+                    "CoCreateInstance(MMDeviceEnumerator): {}",
+                    hresult(e.code().0)
+                ));
                 return dump;
             }
         };
@@ -128,13 +144,15 @@ pub fn read_live(opts: &ReadOptions) -> WasapiDump {
 
 fn read_endpoints(enumerator: &IMMDeviceEnumerator, opts: &ReadOptions, dump: &mut WasapiDump) {
     // SAFETY: valid enumerator; the collection is a COM object released on drop.
-    let collection = match unsafe { enumerator.EnumAudioEndpoints(eAll, DEVICE_STATEMASK_ALL) } {
-        Ok(c) => c,
-        Err(e) => {
-            dump.errors.push(format!("EnumAudioEndpoints: {}", hresult(e.code().0)));
-            return;
-        }
-    };
+    let collection =
+        match unsafe { enumerator.EnumAudioEndpoints(eAll, DEVICE_STATE(DEVICE_STATEMASK_ALL)) } {
+            Ok(c) => c,
+            Err(e) => {
+                dump.errors
+                    .push(format!("EnumAudioEndpoints: {}", hresult(e.code().0)));
+                return;
+            }
+        };
     // SAFETY: valid collection.
     let count = unsafe { collection.GetCount() }.unwrap_or(0);
     for i in 0..count {
@@ -145,14 +163,17 @@ fn read_endpoints(enumerator: &IMMDeviceEnumerator, opts: &ReadOptions, dump: &m
                     dump.endpoints.push(e);
                 }
             }
-            Err(e) => dump.errors.push(format!("IMMDeviceCollection::Item({i}): {}", hresult(e.code().0))),
+            Err(e) => dump.errors.push(format!(
+                "IMMDeviceCollection::Item({i}): {}",
+                hresult(e.code().0)
+            )),
         }
     }
 }
 
 fn read_endpoint(device: &IMMDevice, opts: &ReadOptions) -> Option<EndpointDump> {
     // SAFETY: valid device; the ID string is freed with CoTaskMemFree.
-    let id = unsafe { device.GetId() }.ok().map(|p| take_pwstr(p))?;
+    let id = unsafe { device.GetId() }.ok().map(take_pwstr)?;
     // SAFETY: valid device.
     let state = match unsafe { device.GetState() } {
         Ok(s) if s == DEVICE_STATE_ACTIVE => EndpointState::Active,
@@ -165,7 +186,13 @@ fn read_endpoint(device: &IMMDevice, opts: &ReadOptions) -> Option<EndpointDump>
         .ok()
         // SAFETY: valid endpoint interface.
         .and_then(|e| unsafe { e.GetDataFlow() }.ok())
-        .map(|f| if f == eCapture { Flow::Capture } else { Flow::Render })?;
+        .map(|f| {
+            if f == eCapture {
+                Flow::Capture
+            } else {
+                Flow::Render
+            }
+        })?;
     let mut e = EndpointDump {
         id,
         flow,
@@ -193,10 +220,13 @@ fn read_endpoint(device: &IMMDevice, opts: &ReadOptions) -> Option<EndpointDump>
             e.adapter_name = prop_string(&store, &PKEY_DeviceInterface_FriendlyName);
             e.form_factor = prop_u32(&store, &PKEY_AudioEndpoint_FormFactor);
             e.jack_subtype = prop_string(&store, &PKEY_AudioEndpoint_JackSubType);
-            e.device_format = prop_blob(&store, &PKEY_AudioEngine_DeviceFormat).and_then(|b| parse_wave_format(&b));
+            e.device_format = prop_blob(&store, &PKEY_AudioEngine_DeviceFormat)
+                .and_then(|b| parse_wave_format(&b));
             e.sysfx_disabled = prop_u32(&store, &PKEY_AudioEndpoint_Disable_SysFx).map(|v| v != 0);
         }
-        Err(err) => e.errors.push(format!("OpenPropertyStore: {}", hresult(err.code().0))),
+        Err(err) => e
+            .errors
+            .push(format!("OpenPropertyStore: {}", hresult(err.code().0))),
     }
     if state == EndpointState::Active {
         read_client(device, opts, &mut e);
@@ -213,7 +243,8 @@ fn read_client(device: &IMMDevice, opts: &ReadOptions, e: &mut EndpointDump) {
     let client: IAudioClient = match unsafe { device.Activate(CLSCTX_ALL, None) } {
         Ok(c) => c,
         Err(err) => {
-            e.errors.push(format!("Activate(IAudioClient): {}", hresult(err.code().0)));
+            e.errors
+                .push(format!("Activate(IAudioClient): {}", hresult(err.code().0)));
             return;
         }
     };
@@ -224,13 +255,18 @@ fn read_client(device: &IMMDevice, opts: &ReadOptions, e: &mut EndpointDump) {
             // SAFETY: allocated by the client with CoTaskMemAlloc.
             unsafe { CoTaskMemFree(Some(p as *const c_void)) };
         }
-        Err(err) => e.errors.push(format!("GetMixFormat: {}", hresult(err.code().0))),
+        Err(err) => e
+            .errors
+            .push(format!("GetMixFormat: {}", hresult(err.code().0))),
     }
     if !opts.formats {
         return;
     }
     let lpcm = matrix::lpcm();
-    e.shared = lpcm.iter().map(|f| ask(&client, AUDCLNT_SHAREMODE_SHARED, f)).collect();
+    e.shared = lpcm
+        .iter()
+        .map(|f| ask(&client, AUDCLNT_SHAREMODE_SHARED, f))
+        .collect();
     e.exclusive = lpcm
         .iter()
         .chain(matrix::passthrough().iter())
@@ -261,7 +297,9 @@ fn ask(client: &IAudioClient, mode: AUDCLNT_SHAREMODE, f: &WaveFormat) -> Format
     } else if hr == AUDCLNT_E_UNSUPPORTED_FORMAT {
         Answer::Unsupported
     } else {
-        Answer::Error { hresult: hresult(hr.0) }
+        Answer::Error {
+            hresult: hresult(hr.0),
+        }
     };
     if !closest.is_null() {
         // SAFETY: allocated by the engine with CoTaskMemAlloc.
@@ -285,17 +323,19 @@ fn read_topology(device: &IMMDevice, opts: &ReadOptions, e: &mut EndpointDump) {
     let connected = match connected {
         Ok(c) => c,
         Err(err) => {
-            e.errors.push(format!("device topology: {}", hresult(err.code().0)));
+            e.errors
+                .push(format!("device topology: {}", hresult(err.code().0)));
             return;
         }
     };
     let Ok(part) = connected.cast::<IPart>() else {
-        e.errors.push("device topology: connector has no IPart".into());
+        e.errors
+            .push("device topology: connector has no IPart".into());
         return;
     };
     if opts.sink_chain {
         // SAFETY: valid part; the jack interfaces are read-only.
-        if let Ok(jd) = unsafe { part.Activate::<IKsJackDescription>(CLSCTX_INPROC_SERVER) } {
+        if let Some(jd) = activate_part::<IKsJackDescription>(&part) {
             // SAFETY: valid interface.
             let n = unsafe { jd.GetJackCount() }.unwrap_or(0);
             for i in 0..n {
@@ -315,7 +355,7 @@ fn read_topology(device: &IMMDevice, opts: &ReadOptions, e: &mut EndpointDump) {
             }
         }
         // SAFETY: as above.
-        if let Ok(si) = unsafe { part.Activate::<IKsJackSinkInformation>(CLSCTX_INPROC_SERVER) } {
+        if let Some(si) = activate_part::<IKsJackSinkInformation>(&part) {
             let mut s = KSJACK_SINK_INFORMATION::default();
             // SAFETY: valid out-pointer.
             if unsafe { si.GetJackSinkInformation(&mut s) }.is_ok() {
@@ -378,14 +418,24 @@ fn pnp_device(instance: &str) -> PnpDevice {
     let wide: Vec<u16> = instance.encode_utf16().chain(Some(0)).collect();
     let mut node = 0u32;
     // SAFETY: NUL-terminated instance ID; `node` is a valid out-pointer.
-    if unsafe { CM_Locate_DevNodeW(&mut node, PCWSTR(wide.as_ptr()), CM_LOCATE_DEVNODE_NORMAL) } != CR_SUCCESS {
+    if unsafe { CM_Locate_DevNodeW(&mut node, PCWSTR(wide.as_ptr()), CM_LOCATE_DEVNODE_NORMAL) }
+        != CR_SUCCESS
+    {
         return d;
     }
     d.hardware_ids = devnode_strings(node, &DEVPKEY_Device_HardwareIds);
-    d.enumerator = devnode_strings(node, &DEVPKEY_Device_EnumeratorName).into_iter().next();
-    d.driver_provider = devnode_strings(node, &DEVPKEY_Device_DriverProvider).into_iter().next();
-    d.driver_version = devnode_strings(node, &DEVPKEY_Device_DriverVersion).into_iter().next();
-    d.driver_inf = devnode_strings(node, &DEVPKEY_Device_DriverInfPath).into_iter().next();
+    d.enumerator = devnode_strings(node, &DEVPKEY_Device_EnumeratorName)
+        .into_iter()
+        .next();
+    d.driver_provider = devnode_strings(node, &DEVPKEY_Device_DriverProvider)
+        .into_iter()
+        .next();
+    d.driver_version = devnode_strings(node, &DEVPKEY_Device_DriverVersion)
+        .into_iter()
+        .next();
+    d.driver_inf = devnode_strings(node, &DEVPKEY_Device_DriverInfPath)
+        .into_iter()
+        .next();
     d
 }
 
@@ -400,7 +450,16 @@ fn devnode_strings(node: u32, key: &DEVPROPKEY) -> Vec<String> {
     }
     let mut buf = vec![0u16; (size as usize).div_ceil(2)];
     // SAFETY: `buf` holds `size` bytes.
-    let r = unsafe { CM_Get_DevNode_PropertyW(node, key, &mut ty, Some(buf.as_mut_ptr().cast()), &mut size, 0) };
+    let r = unsafe {
+        CM_Get_DevNode_PropertyW(
+            node,
+            key,
+            &mut ty,
+            Some(buf.as_mut_ptr().cast()),
+            &mut size,
+            0,
+        )
+    };
     if r != CR_SUCCESS {
         return vec![];
     }
@@ -414,8 +473,14 @@ fn devnode_strings(node: u32, key: &DEVPROPKEY) -> Vec<String> {
 fn read_monitors() -> Vec<MonitorDump> {
     let mut out = vec![];
     // SAFETY: lists present monitors; the list is destroyed below.
-    let Ok(set) = (unsafe { SetupDiGetClassDevsW(Some(&GUID_DEVCLASS_MONITOR), PCWSTR::null(), None, DIGCF_PRESENT) })
-    else {
+    let Ok(set) = (unsafe {
+        SetupDiGetClassDevsW(
+            Some(&GUID_DEVCLASS_MONITOR),
+            PCWSTR::null(),
+            None,
+            DIGCF_PRESENT,
+        )
+    }) else {
         return out;
     };
     let mut i = 0;
@@ -432,19 +497,24 @@ fn read_monitors() -> Vec<MonitorDump> {
         let mut id = [0u16; 512];
         let mut needed = 0u32;
         // SAFETY: `id` has room for 512 characters.
-        let instance_id = if unsafe { SetupDiGetDeviceInstanceIdW(set, &data, Some(&mut id), Some(&mut needed)) }.is_ok() {
-            let n = id.iter().position(|&c| c == 0).unwrap_or(id.len());
-            String::from_utf16_lossy(&id[..n])
-        } else {
-            continue;
-        };
+        let instance_id =
+            if unsafe { SetupDiGetDeviceInstanceIdW(set, &data, Some(&mut id), Some(&mut needed)) }
+                .is_ok()
+            {
+                let n = id.iter().position(|&c| c == 0).unwrap_or(id.len());
+                String::from_utf16_lossy(&id[..n])
+            } else {
+                continue;
+            };
         let mut m = MonitorDump {
             instance_id,
             edid_hex: None,
             error: None,
         };
         // SAFETY: opens the device's hardware key read-only; closed below.
-        match unsafe { SetupDiOpenDevRegKey(set, &data, DICS_FLAG_GLOBAL, 0, DIREG_DEV, KEY_READ.0) } {
+        match unsafe {
+            SetupDiOpenDevRegKey(set, &data, DICS_FLAG_GLOBAL.0, 0, DIREG_DEV, KEY_READ.0)
+        } {
             Ok(key) => {
                 match reg_binary(key, w!("EDID")) {
                     Ok(b) => m.edid_hex = Some(b.iter().map(|x| format!("{x:02x}")).collect()),
@@ -471,7 +541,16 @@ fn reg_binary(key: HKEY, name: PCWSTR) -> Result<Vec<u8>, String> {
     }
     let mut buf = vec![0u8; len as usize];
     // SAFETY: `buf` holds `len` bytes.
-    let r = unsafe { RegQueryValueExW(key, name, None, None, Some(buf.as_mut_ptr()), Some(&mut len)) };
+    let r = unsafe {
+        RegQueryValueExW(
+            key,
+            name,
+            None,
+            None,
+            Some(buf.as_mut_ptr()),
+            Some(&mut len),
+        )
+    };
     if r.is_err() {
         return Err(format!("RegQueryValueEx(EDID): {}", r.0));
     }
@@ -538,34 +617,62 @@ fn take_pwstr(p: PWSTR) -> String {
     s
 }
 
+/// A property value, cleared on drop.
+struct PropVar(PROPVARIANT);
+
+impl Drop for PropVar {
+    fn drop(&mut self) {
+        // SAFETY: a value GetValue filled in; cleared once.
+        let _ = unsafe { PropVariantClear(&mut self.0) };
+    }
+}
+
+fn prop(store: &IPropertyStore, key: &PROPERTYKEY) -> Option<PropVar> {
+    // SAFETY: valid store; the value is cleared when the wrapper drops.
+    let v = PropVar(unsafe { store.GetValue(key) }.ok()?);
+    // VT_EMPTY: the property isn't set.
+    // SAFETY: reading the type tag of an initialized PROPVARIANT.
+    (unsafe { v.0.Anonymous.Anonymous.vt.0 } != 0).then_some(v)
+}
+
 fn prop_string(store: &IPropertyStore, key: &PROPERTYKEY) -> Option<String> {
-    // SAFETY: valid store; the value is cleared on drop.
-    let v = unsafe { store.GetValue(key) }.ok()?;
-    let s = v.to_string();
+    let v = prop(store, key)?;
+    // SAFETY: an initialized PROPVARIANT; the returned string is freed by take_pwstr.
+    let s = take_pwstr(unsafe { PropVariantToStringAlloc(&v.0) }.ok()?);
     (!s.is_empty()).then_some(s)
 }
 
 fn prop_u32(store: &IPropertyStore, key: &PROPERTYKEY) -> Option<u32> {
-    // SAFETY: valid store.
-    let v = unsafe { store.GetValue(key) }.ok()?;
-    u32::try_from(&v).ok()
+    let v = prop(store, key)?;
+    // SAFETY: an initialized PROPVARIANT.
+    unsafe { PropVariantToUInt32(&v.0) }.ok()
 }
 
 fn prop_blob(store: &IPropertyStore, key: &PROPERTYKEY) -> Option<Vec<u8>> {
-    // SAFETY: valid store.
-    let v = unsafe { store.GetValue(key) }.ok()?;
-    let raw = v.as_raw();
+    let v = prop(store, key)?;
     // VT_BLOB = 65.
     // SAFETY: reading the tag and, for VT_BLOB, the blob it describes.
     unsafe {
-        if raw.Anonymous.Anonymous.vt != 65 {
+        let inner = &v.0.Anonymous.Anonymous;
+        if inner.vt.0 != 65 {
             return None;
         }
-        let b = raw.Anonymous.Anonymous.Anonymous.blob;
+        let b = inner.Anonymous.blob;
         if b.pBlobData.is_null() {
             return None;
         }
         Some(std::slice::from_raw_parts(b.pBlobData, b.cbSize as usize).to_vec())
+    }
+}
+
+/// Activates an interface on a topology part (`IPart::Activate` is untyped here).
+fn activate_part<T: Interface>(part: &IPart) -> Option<T> {
+    let mut raw: *mut c_void = std::ptr::null_mut();
+    // SAFETY: asks for T's IID; on success `raw` holds a counted reference that from_raw takes over.
+    unsafe {
+        part.Activate(CLSCTX_INPROC_SERVER.0, &T::IID, Some(&mut raw))
+            .ok()?;
+        (!raw.is_null()).then(|| T::from_raw(raw))
     }
 }
 
@@ -592,7 +699,8 @@ fn build_wave_format(f: &WaveFormat) -> Vec<u32> {
     let bytes = super::wave::build(f);
     let mut out = vec![0u32; bytes.len().div_ceil(4)];
     // SAFETY: `out` has at least `bytes.len()` bytes.
-    unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), out.as_mut_ptr().cast::<u8>(), bytes.len()) };
+    unsafe {
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), out.as_mut_ptr().cast::<u8>(), bytes.len())
+    };
     out
 }
-
