@@ -70,7 +70,11 @@ reported; the set is listed as partial when the driver may accept others.
 
 The matrix is about 840 queries per endpoint: 0.6 s for the lab guest's two endpoints when cold. A probe
 therefore reads in two stages. The first reads everything else and takes the matrix from a per-endpoint
-cache, kept while the endpoint's device and mix formats stay the same. The second asks the matrix, but only
+cache (`wasapi::cache`). Its key holds the endpoint ID, the device and mix formats, whether the jack is
+connected, and the sink the driver describes: manufacturer, product and port ID. That matters because, on
+HDMI/DP, the exclusive and passthrough answers follow the attached sink, and swapping TVs or receivers
+needn't change the formats. That was the shape of the 1.1.3 range-cache bug on Linux. A new key replaces
+the endpoint's old entry, and 11.6's change notifications drop it. The second asks the matrix, but only
 when the cache misses, and only one thread at a time. At a deadline, the probe returns the first stage:
 endpoints, identity, hardware and the mix format, with the format layers `unknown` (`timeout`). The second
 stage runs on and fills the cache. In the lab guest, 150 ms probes in one process return both endpoints at

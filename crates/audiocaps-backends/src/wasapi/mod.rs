@@ -8,6 +8,7 @@
 //! - `live` (Windows only): the passive reader.
 
 pub(crate) mod assemble;
+pub mod cache;
 pub mod dump;
 #[cfg(windows)]
 pub mod live;

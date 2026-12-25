@@ -257,11 +257,22 @@ fn read_endpoint(device: &IMMDevice, opts: &ReadOptions) -> Option<EndpointDump>
             .errors
             .push(format!("OpenPropertyStore: {}", hresult(err.code().0))),
     }
+    // The matrix cache key holds the jack and the sink (11.5): read the topology first whenever the
+    // matrix is asked, and drop what the scope didn't ask for afterwards.
+    let matrix = opts.formats && state == EndpointState::Active;
+    if opts.sink_chain || opts.hardware || matrix {
+        let topo = ReadOptions {
+            sink_chain: opts.sink_chain || matrix,
+            ..*opts
+        };
+        read_topology(device, &topo, &mut e);
+    }
     if state == EndpointState::Active {
         read_client(device, opts, &mut e);
     }
-    if opts.sink_chain || opts.hardware {
-        read_topology(device, opts, &mut e);
+    if !opts.sink_chain {
+        e.jacks.clear();
+        e.sink = None;
     }
     Some(e)
 }
@@ -291,15 +302,10 @@ fn read_client(device: &IMMDevice, opts: &ReadOptions, e: &mut EndpointDump) {
     if !opts.formats {
         return;
     }
-    // The matrix is about 840 queries per endpoint (seconds), so its answers are kept while the
-    // endpoint's device and mix formats stay the same; a format change or a new device reads again.
-    let key = (e.id.clone(), e.device_format.clone(), e.mix_format.clone());
-    if let Some((shared, exclusive)) = MATRIX_CACHE
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .get(&key)
-        .cloned()
-    {
+    // The matrix is about 840 queries per endpoint (seconds): keep its answers while the endpoint,
+    // its formats, its jack and its sink stay the same (`wasapi::cache`).
+    let key = super::cache::MatrixKey::of(e);
+    if let Some((shared, exclusive)) = super::cache::MATRIX.get(&key) {
         e.shared = shared;
         e.exclusive = exclusive;
         return;
@@ -323,22 +329,12 @@ fn read_client(device: &IMMDevice, opts: &ReadOptions, e: &mut EndpointDump) {
         .iter()
         .any(|a| matches!(&a.answer, Answer::Error { hresult } if hresult == BUSY));
     if !busy {
-        MATRIX_CACHE
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .insert(key, (e.shared.clone(), e.exclusive.clone()));
+        super::cache::MATRIX.insert(key, (e.shared.clone(), e.exclusive.clone()));
     }
 }
 
 /// `AUDCLNT_E_DEVICE_IN_USE`.
 const BUSY: &str = "0x8889000A";
-
-type MatrixKey = (String, Option<WaveFormat>, Option<WaveFormat>);
-type MatrixAnswers = (Vec<FormatAnswer>, Vec<FormatAnswer>);
-
-static MATRIX_CACHE: std::sync::LazyLock<
-    std::sync::Mutex<std::collections::HashMap<MatrixKey, MatrixAnswers>>,
-> = std::sync::LazyLock::new(Default::default);
 
 fn ask(client: &IAudioClient, mode: AUDCLNT_SHAREMODE, f: &WaveFormat) -> FormatAnswer {
     let buf = build_wave_format(f);

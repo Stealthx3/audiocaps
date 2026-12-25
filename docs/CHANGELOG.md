@@ -36,6 +36,9 @@ within v1).
   reason. `sink_presence.present` comes from the jack. `eld_valid` and devices behind the sink are
   `unknown` (no ELD, no CEC on Windows). Quirks apply as on Linux. There's a checklist for real hardware
   in `docs/WINDOWS-HARDWARE-CHECKLIST.md`.
+- Windows: the format-matrix cache keys on the jack's connection state and the driver's sink information
+  (manufacturer, product and port ID), as well as the endpoint and its formats. Another TV or receiver on
+  the same output is never served the previous sink's answers.
 
 ## [1.1.3] - 2026-12-24
 
