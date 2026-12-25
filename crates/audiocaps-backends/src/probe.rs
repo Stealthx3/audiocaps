@@ -74,6 +74,9 @@ pub(crate) fn probe_inner<'a>(
     previous: Option<&Snapshot>,
 ) -> Snapshot {
     let now = root.now_ms();
+    if crate::wasapi::source(root) {
+        return probe_windows(root, scope, opts, previous, now);
+    }
     let needs_cards =
         !scope.endpoint_classes.is_empty() && !scope.directions.is_empty() || routing_wanted(scope);
     let cards = if needs_cards {
@@ -305,6 +308,164 @@ pub(crate) fn probe_inner<'a>(
     snap
 }
 
+/// A probe through the WASAPI backend: the live system on Windows, or a Windows fixture anywhere.
+fn probe_windows(
+    root: &SystemRoot,
+    scope: &ProbeScope,
+    opts: &ProbeOptions,
+    previous: Option<&Snapshot>,
+    now: u64,
+) -> Snapshot {
+    use crate::wasapi::assemble::{Read, assemble};
+    let mut res = Results::default();
+    let wants_backend = (!scope.endpoint_classes.is_empty() && !scope.directions.is_empty())
+        || scope.layers.includes(&LayerKind::SoundServer)
+        || scope.layers.includes(&LayerKind::Environment);
+    if wants_backend {
+        let tasks: Vec<Box<dyn Task<Results> + '_>> = vec![Box::new(WasapiTask {
+            root: root.clone(),
+            scope: scope.clone(),
+            rx: None,
+            latest: None,
+        })];
+        runtime::run(tasks, opts, &mut res);
+    }
+    let read = res.wasapi.take().unwrap_or(Read::Unknown {
+        reason: UnknownReason::NotRequested,
+        detail: "nothing in scope needs the WASAPI backend".into(),
+    });
+    let parts = assemble(&read, scope, now);
+    let mut snap = Snapshot {
+        schema_version: audiocaps_model::SCHEMA_VERSION.to_string(),
+        generation: 1,
+        taken_at_ms: now,
+        source: match root {
+            SystemRoot::Live => audiocaps_model::SnapshotSource::Live,
+            SystemRoot::Fixture(f) => audiocaps_model::SnapshotSource::Fixture {
+                name: f.name().to_string(),
+            },
+        },
+        scope: scope.clone(),
+        redaction: audiocaps_model::RedactionPolicy::keep_all(),
+        layers: parts.layers,
+        environment: parts.environment,
+        routing: None,
+        servers: parts.servers,
+        endpoints: parts.endpoints,
+        software_codecs: None,
+        app_request: None,
+        findings: vec![],
+    };
+    if opts.software_codecs {
+        snap.software_codecs = Some(audiocaps_model::Value::unknown(
+            UnknownReason::NotImplemented,
+            Some("the software codec check runs on Linux only".into()),
+        ));
+    }
+    if let Some(req) = &opts.active_probe
+        && let Some(e) = snap.endpoints.iter_mut().find(|e| e.id == req.endpoint)
+    {
+        e.active_probe = Some(audiocaps_model::Value::unknown(
+            UnknownReason::NotImplemented,
+            Some("active probes are implemented on Linux only".into()),
+        ));
+    }
+    let f = &scope.fields;
+    if f.includes(&FieldGroup::Effective)
+        || f.includes(&FieldGroup::Paths)
+        || f.includes(&FieldGroup::Findings)
+    {
+        snap.app_request = opts.app.clone();
+        let rules = load_packs::<audiocaps_rules::RuleSet>(root, "rules", &opts.rule_dirs);
+        audiocaps_rules::analyze(&mut snap, previous, &rules);
+    }
+    snap.redact(&opts.redaction.clone().unwrap_or_default());
+    snap
+}
+
+/// The WASAPI backend in two stages: everything but the format matrix first (fast), then the
+/// matrix (seconds on a cold cache). At the deadline the probe keeps the first stage; the second runs
+/// on and fills the reader's cache for the next probe.
+struct WasapiTask {
+    root: SystemRoot,
+    scope: ProbeScope,
+    rx: Option<std::sync::mpsc::Receiver<(crate::wasapi::assemble::Read, bool)>>,
+    latest: Option<crate::wasapi::assemble::Read>,
+}
+
+impl Task<Results> for WasapiTask {
+    fn backend(&self) -> Backend {
+        Backend::Wasapi
+    }
+
+    fn step(&mut self) -> bool {
+        if self.rx.is_none() {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let (root, scope) = (self.root.clone(), self.scope.clone());
+            let spawned = std::thread::Builder::new()
+                .name("audiocaps-wasapi".into())
+                .spawn(move || {
+                    use crate::wasapi::{MATRIX_FILL, matrix_complete, read, wants_matrix};
+                    use std::sync::atomic::Ordering;
+                    // Stage 1: everything, with the matrix from the cache only.
+                    let first = read(&root, &scope, false);
+                    if !wants_matrix(&root, &scope) || matrix_complete(&first) {
+                        let _ = tx.send((first, true));
+                        return;
+                    }
+                    let _ = tx.send((first, false));
+                    if MATRIX_FILL.swap(true, Ordering::SeqCst) {
+                        // Another probe is asking the matrix: wait for it, then take the cache.
+                        while MATRIX_FILL.load(Ordering::SeqCst) {
+                            std::thread::sleep(std::time::Duration::from_millis(10));
+                        }
+                        let _ = tx.send((read(&root, &scope, false), true));
+                        return;
+                    }
+                    // Stage 2: ask the matrix (fills the cache), released even on a panic.
+                    struct Release;
+                    impl Drop for Release {
+                        fn drop(&mut self) {
+                            MATRIX_FILL.store(false, Ordering::SeqCst);
+                        }
+                    }
+                    let _release = Release;
+                    let _ = tx.send((read(&root, &scope, true), true));
+                });
+            if spawned.is_err() {
+                return true;
+            }
+            self.rx = Some(rx);
+        }
+        let Some(rx) = &self.rx else { return true };
+        loop {
+            match rx.try_recv() {
+                Ok((r, last)) => {
+                    self.latest = Some(r);
+                    if last {
+                        return true;
+                    }
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    std::thread::sleep(std::time::Duration::from_micros(200));
+                    return false;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => return true,
+            }
+        }
+    }
+
+    fn finish(self: Box<Self>, out: &mut Results, _timed_out: bool) {
+        out.wasapi = Some(
+            self.latest
+                .unwrap_or(crate::wasapi::assemble::Read::Unknown {
+                    reason: UnknownReason::Timeout,
+                    detail: "wasapi backend deadline".into(),
+                }),
+        );
+    }
+}
+
 /// Results the backend tasks hand over.
 #[derive(Debug, Default)]
 pub(crate) struct Results {
@@ -335,6 +496,8 @@ pub(crate) struct Results {
     pub codecs: Option<Outcome<Option<audiocaps_model::SoftwareCodecs>>>,
     /// Active probe: `None` unless the application opted in.
     pub active: Option<Outcome<audiocaps_model::ActiveProbe>>,
+    /// WASAPI (Windows, or a Windows fixture): `None` on Linux.
+    pub wasapi: Option<crate::wasapi::assemble::Read>,
 }
 
 /// What a simple backend produced.
@@ -1028,6 +1191,9 @@ impl Task<Results> for OneShot<'_> {
                 }
                 if r.jack.is_some() {
                     out.jack = r.jack;
+                }
+                if r.wasapi.is_some() {
+                    out.wasapi = r.wasapi;
                 }
                 if r.cec.is_some() {
                     out.cec = r.cec;

@@ -1,0 +1,27 @@
+{
+  "format": 2,
+  "tool_version": "0.1.0",
+  "captured_at_ms": 1798070400000,
+  "sandbox": {
+    "snap": false,
+    "flatpak": false
+  },
+  "file_count": 0,
+  "commands": [
+    {
+      "name": "wasapi",
+      "argv": [
+        "(in-process)",
+        "audiocaps wasapi reader"
+      ],
+      "exit_code": 0,
+      "output_file": "wasapi.json"
+    }
+  ],
+  "redaction": [
+    "endpoint GUIDs, PnP instance suffixes and the monitor's UID replaced with fixed placeholders"
+  ],
+  "notes": [
+    "Windows 11 25H2 (build 26200) lab VM: QEMU HDA codec (1AF4:0022), Microsoft hdaudio.inf; speakers out and line in; the VM's default monitor has no EDID. Captured with `audiocaps wasapi-dump` (WS3 11.3)."
+  ]
+}

@@ -68,6 +68,15 @@ formats are asked through `KSDATAFORMAT_SUBTYPE_IEC61937_*` in exclusive mode: A
 TrueHD/MAT. Each answer is `measured`, with the query as its provenance. Formats outside the matrix are not
 reported; the set is listed as partial when the driver may accept others.
 
+The matrix is about 840 queries per endpoint: 0.6 s for the lab guest's two endpoints when cold. A probe
+therefore reads in two stages. The first reads everything else and takes the matrix from a per-endpoint
+cache, kept while the endpoint's device and mix formats stay the same. The second asks the matrix, but only
+when the cache misses, and only one thread at a time. At a deadline, the probe returns the first stage:
+endpoints, identity, hardware and the mix format, with the format layers `unknown` (`timeout`). The second
+stage runs on and fills the cache. In the lab guest, 150 ms probes in one process return both endpoints at
+once and take about 6 ms with the full matrix once it is cached. An "in use" answer from exclusive mode
+isn't cached.
+
 ## Fields Windows can't fill, and how they report
 
 None of these are guessed. Each is `unknown` with the reason given.

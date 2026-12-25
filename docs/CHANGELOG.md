@@ -23,6 +23,14 @@ within v1).
   passthrough), jack descriptions and HDMI/DP sink information, the adapter's PnP IDs and driver, the
   monitors' EDIDs and the default endpoints. It never calls `IAudioClient::Initialize`. Snapshots don't use
   it yet; the assembly comes next (WS3 11.4).
+- Windows: snapshots from WASAPI. The live system on Windows, and any fixture holding
+  `commands/wasapi.json`, give endpoints `wasapi:<MMDevice ID>`. In those endpoints, `kernel_driver` holds
+  the exclusive-mode formats, `sound_server` the audio engine's shared-mode formats and mix format, and
+  `host_hardware` the adapter's PnP identity. `alsa_userspace` is `unknown`, because Windows has none.
+  Effective sets and path reports cover `wasapi_shared` and `wasapi_exclusive`. The audio engine is a
+  `windows_audio` server, with its default endpoints. The environment gives the Windows build and
+  AppContainer. The HDMI/DP sink chain is still `unknown` (`not_implemented`, WS3 11.5). Active probes and
+  the software codec check report `not_implemented` on Windows.
 
 ## [1.1.3] - 2026-12-24
 

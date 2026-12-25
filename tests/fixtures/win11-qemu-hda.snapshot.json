@@ -1,0 +1,1360 @@
+{
+  "schema_version": "1.9.0",
+  "generation": 1,
+  "taken_at_ms": 1798070400000,
+  "source": {
+    "kind": "fixture",
+    "name": "win11-qemu-hda"
+  },
+  "scope": {
+    "endpoint_classes": {
+      "select": "all"
+    },
+    "directions": {
+      "select": "all"
+    },
+    "endpoints": {
+      "select": "all"
+    },
+    "layers": {
+      "select": "all"
+    },
+    "fields": {
+      "select": "all"
+    },
+    "access_paths": {
+      "select": "all"
+    }
+  },
+  "redaction": {
+    "serials": "hash",
+    "bluetooth_addresses": "hash",
+    "device_names": "mask"
+  },
+  "layers": [
+    {
+      "layer": "sink_chain",
+      "availability": {
+        "state": "unknown",
+        "reason": "not_implemented",
+        "detail": "the Windows sink chain (EDID via SetupAPI) comes with WS3 11.5"
+      }
+    },
+    {
+      "layer": "host_hardware",
+      "availability": {
+        "state": "read"
+      }
+    },
+    {
+      "layer": "kernel_driver",
+      "availability": {
+        "state": "read"
+      }
+    },
+    {
+      "layer": "alsa_userspace",
+      "availability": {
+        "state": "unknown",
+        "reason": "not_exposed",
+        "detail": "Windows has no ALSA layer"
+      }
+    },
+    {
+      "layer": "sound_server",
+      "availability": {
+        "state": "read"
+      }
+    },
+    {
+      "layer": "wireless",
+      "availability": {
+        "state": "read"
+      }
+    },
+    {
+      "layer": "environment",
+      "availability": {
+        "state": "read"
+      }
+    }
+  ],
+  "environment": {
+    "os": {
+      "state": "known",
+      "value": {
+        "id": "windows",
+        "version_id": "26200",
+        "family": "windows"
+      },
+      "confidence": "measured",
+      "provenance": {
+        "layer": "environment",
+        "source": {
+          "kind": "api",
+          "api": "Win32",
+          "call": "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion"
+        },
+        "read_at_ms": 1798070400000
+      }
+    },
+    "kernel": {
+      "state": "unknown",
+      "reason": "not_exposed",
+      "detail": "Windows: the build is in os.version_id"
+    },
+    "sandbox": {
+      "state": "known",
+      "value": {
+        "kind": "none"
+      },
+      "confidence": "measured",
+      "provenance": {
+        "layer": "environment",
+        "source": {
+          "kind": "api",
+          "api": "Win32",
+          "call": "GetTokenInformation (TokenIsAppContainer)"
+        },
+        "read_at_ms": 1798070400000
+      }
+    },
+    "servers": [
+      {
+        "server": "windows_audio",
+        "info": {
+          "state": "known",
+          "value": {
+            "name": "Windows audio engine",
+            "version": "26200"
+          },
+          "confidence": "measured",
+          "provenance": {
+            "layer": "environment",
+            "source": {
+              "kind": "api",
+              "api": "Win32",
+              "call": "MMDevice API"
+            },
+            "read_at_ms": 1798070400000
+          }
+        }
+      }
+    ]
+  },
+  "servers": [
+    {
+      "server": "windows_audio",
+      "availability": {
+        "state": "read"
+      },
+      "info": {
+        "state": "known",
+        "value": {
+          "name": "Windows audio engine",
+          "version": "26200"
+        },
+        "confidence": "measured",
+        "provenance": {
+          "layer": "sound_server",
+          "source": {
+            "kind": "api",
+            "api": "WASAPI",
+            "call": "MMDevice API"
+          },
+          "read_at_ms": 1798070400000
+        }
+      },
+      "default_sink": {
+        "state": "known",
+        "value": "wasapi:{0.0.0.00000000}.{00000000-0000-4000-8000-000000000001}",
+        "confidence": "measured",
+        "provenance": {
+          "layer": "sound_server",
+          "source": {
+            "kind": "api",
+            "api": "WASAPI",
+            "call": "IMMDeviceEnumerator::GetDefaultAudioEndpoint (eMultimedia)"
+          },
+          "read_at_ms": 1798070400000
+        }
+      },
+      "default_source": {
+        "state": "known",
+        "value": "wasapi:{0.0.1.00000000}.{00000000-0000-4000-8000-000000000002}",
+        "confidence": "measured",
+        "provenance": {
+          "layer": "sound_server",
+          "source": {
+            "kind": "api",
+            "api": "WASAPI",
+            "call": "IMMDeviceEnumerator::GetDefaultAudioEndpoint (eMultimedia)"
+          },
+          "read_at_ms": 1798070400000
+        }
+      }
+    }
+  ],
+  "endpoints": [
+    {
+      "id": "wasapi:{0.0.0.00000000}.{00000000-0000-4000-8000-000000000001}",
+      "class": "hardware",
+      "direction": "playback",
+      "transport": {
+        "state": "known",
+        "value": "analog",
+        "confidence": "measured",
+        "provenance": {
+          "layer": "kernel_driver",
+          "source": {
+            "kind": "api",
+            "api": "WASAPI",
+            "call": "IPropertyStore (PKEY_AudioEndpoint_FormFactor)"
+          },
+          "read_at_ms": 1798070400000
+        }
+      },
+      "name": {
+        "state": "known",
+        "value": {
+          "plain": "Speakers (High Definition Audio Device)"
+        },
+        "confidence": "measured",
+        "provenance": {
+          "layer": "sound_server",
+          "source": {
+            "kind": "api",
+            "api": "WASAPI",
+            "call": "IPropertyStore (PKEY_Device_FriendlyName)"
+          },
+          "read_at_ms": 1798070400000
+        }
+      },
+      "correlation": [
+        {
+          "id": {
+            "kind": "mm_device",
+            "id": "{0.0.0.00000000}.{00000000-0000-4000-8000-000000000001}"
+          },
+          "confidence": "measured"
+        },
+        {
+          "id": {
+            "kind": "pnp_device",
+            "instance_id": {
+              "kind": "serial",
+              "redacted": "sha256:66edc1066b97bd1b"
+            }
+          },
+          "confidence": "measured"
+        }
+      ],
+      "layers": [
+        {
+          "layer": "sink_chain",
+          "availability": {
+            "state": "unknown",
+            "reason": "not_exposed",
+            "detail": "only HDMI/DP outputs have a sink chain"
+          },
+          "caps": {}
+        },
+        {
+          "layer": "host_hardware",
+          "availability": {
+            "state": "read"
+          },
+          "caps": {}
+        },
+        {
+          "layer": "kernel_driver",
+          "availability": {
+            "state": "read"
+          },
+          "caps": {
+            "sample_formats": {
+              "state": "known",
+              "value": [
+                "s16_le"
+              ],
+              "confidence": "measured",
+              "provenance": {
+                "layer": "kernel_driver",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (exclusive)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "rates": {
+              "state": "known",
+              "value": {
+                "kind": "discrete",
+                "rates_hz": [
+                  16000,
+                  22050,
+                  32000,
+                  44100,
+                  48000,
+                  88200,
+                  96000
+                ]
+              },
+              "confidence": "measured",
+              "provenance": {
+                "layer": "kernel_driver",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (exclusive)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "channels": {
+              "state": "known",
+              "value": {
+                "min": 2,
+                "max": 2
+              },
+              "confidence": "measured",
+              "provenance": {
+                "layer": "kernel_driver",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (exclusive)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "channel_maps": {
+              "state": "known",
+              "value": [
+                {
+                  "positions": [
+                    "fl",
+                    "fr"
+                  ]
+                }
+              ],
+              "confidence": "measured",
+              "provenance": {
+                "layer": "kernel_driver",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (exclusive)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "passthrough": {
+              "state": "known",
+              "value": [],
+              "confidence": "measured",
+              "provenance": {
+                "layer": "kernel_driver",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (exclusive)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "direct_access": {
+              "state": "known",
+              "value": true,
+              "confidence": "measured",
+              "provenance": {
+                "layer": "kernel_driver",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (exclusive)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            }
+          }
+        },
+        {
+          "layer": "alsa_userspace",
+          "availability": {
+            "state": "unknown",
+            "reason": "not_exposed",
+            "detail": "Windows has no ALSA layer"
+          },
+          "caps": {}
+        },
+        {
+          "layer": "sound_server",
+          "availability": {
+            "state": "read"
+          },
+          "caps": {
+            "sample_formats": {
+              "state": "known",
+              "value": [
+                "s16_le",
+                "s24_le",
+                "s32_le",
+                "f32_le"
+              ],
+              "confidence": "measured",
+              "provenance": {
+                "layer": "sound_server",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (shared)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "rates": {
+              "state": "known",
+              "value": {
+                "kind": "discrete",
+                "rates_hz": [
+                  48000
+                ]
+              },
+              "confidence": "measured",
+              "provenance": {
+                "layer": "sound_server",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (shared)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "channels": {
+              "state": "known",
+              "value": {
+                "min": 2,
+                "max": 3
+              },
+              "confidence": "measured",
+              "provenance": {
+                "layer": "sound_server",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (shared)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "channel_maps": {
+              "state": "known",
+              "value": [
+                {
+                  "positions": [
+                    "fl",
+                    "fr"
+                  ]
+                },
+                {
+                  "positions": [
+                    "fl",
+                    "fr",
+                    "lfe"
+                  ]
+                }
+              ],
+              "confidence": "measured",
+              "provenance": {
+                "layer": "sound_server",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (shared)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "direct_access": {
+              "state": "known",
+              "value": false,
+              "confidence": "measured",
+              "provenance": {
+                "layer": "sound_server",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (shared)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            }
+          }
+        },
+        {
+          "layer": "wireless",
+          "availability": {
+            "state": "unknown",
+            "reason": "not_exposed",
+            "detail": "not a wireless endpoint"
+          },
+          "caps": {}
+        }
+      ],
+      "effective": [
+        {
+          "access_path": "wasapi_shared",
+          "availability": {
+            "state": "partial"
+          },
+          "caps": {
+            "sample_formats": {
+              "state": "known",
+              "value": [
+                "s16_le"
+              ],
+              "confidence": "inferred",
+              "provenance": {
+                "layer": "environment",
+                "source": {
+                  "kind": "derived",
+                  "from": "intersection of the path's layers"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "rates": {
+              "state": "known",
+              "value": {
+                "kind": "discrete",
+                "rates_hz": [
+                  48000
+                ]
+              },
+              "confidence": "inferred",
+              "provenance": {
+                "layer": "environment",
+                "source": {
+                  "kind": "derived",
+                  "from": "intersection of the path's layers"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "channels": {
+              "state": "known",
+              "value": {
+                "min": 2,
+                "max": 2
+              },
+              "confidence": "inferred",
+              "provenance": {
+                "layer": "environment",
+                "source": {
+                  "kind": "derived",
+                  "from": "intersection of the path's layers"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "passthrough": {
+              "state": "known",
+              "value": [],
+              "confidence": "inferred",
+              "provenance": {
+                "layer": "environment",
+                "source": {
+                  "kind": "derived",
+                  "from": "intersection of the path's layers"
+                },
+                "read_at_ms": 1798070400000
+              }
+            }
+          },
+          "limited_by": [
+            {
+              "layer": "sound_server",
+              "field": "rates"
+            }
+          ]
+        },
+        {
+          "access_path": "wasapi_exclusive",
+          "availability": {
+            "state": "partial"
+          },
+          "caps": {
+            "sample_formats": {
+              "state": "known",
+              "value": [
+                "s16_le"
+              ],
+              "confidence": "inferred",
+              "provenance": {
+                "layer": "environment",
+                "source": {
+                  "kind": "derived",
+                  "from": "intersection of the path's layers"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "rates": {
+              "state": "known",
+              "value": {
+                "kind": "discrete",
+                "rates_hz": [
+                  16000,
+                  22050,
+                  32000,
+                  44100,
+                  48000,
+                  88200,
+                  96000
+                ]
+              },
+              "confidence": "inferred",
+              "provenance": {
+                "layer": "environment",
+                "source": {
+                  "kind": "derived",
+                  "from": "intersection of the path's layers"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "channels": {
+              "state": "known",
+              "value": {
+                "min": 2,
+                "max": 2
+              },
+              "confidence": "inferred",
+              "provenance": {
+                "layer": "environment",
+                "source": {
+                  "kind": "derived",
+                  "from": "intersection of the path's layers"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "passthrough": {
+              "state": "known",
+              "value": [],
+              "confidence": "inferred",
+              "provenance": {
+                "layer": "environment",
+                "source": {
+                  "kind": "derived",
+                  "from": "intersection of the path's layers"
+                },
+                "read_at_ms": 1798070400000
+              }
+            }
+          }
+        }
+      ],
+      "paths": [
+        {
+          "access_path": "wasapi_shared",
+          "hops": [
+            {
+              "kind": "application",
+              "label": "application",
+              "format": {
+                "state": "known",
+                "value": {
+                  "codec": "lpcm",
+                  "rate_hz": 48000,
+                  "channels": 2
+                },
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "bitrate_bps": {
+                "state": "known",
+                "value": 1536000,
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "ceiling_bps": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "latency_us": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              }
+            },
+            {
+              "kind": "sound_server",
+              "label": "WindowsAudio",
+              "format": {
+                "state": "known",
+                "value": {
+                  "codec": "lpcm",
+                  "rate_hz": 48000,
+                  "channels": 2
+                },
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "bitrate_bps": {
+                "state": "known",
+                "value": 1536000,
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "ceiling_bps": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "latency_us": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "losses": [
+                {
+                  "kind": "resample",
+                  "detail": "the server's rates don't cover the hardware's"
+                }
+              ]
+            },
+            {
+              "kind": "driver_host",
+              "label": "analog",
+              "format": {
+                "state": "known",
+                "value": {
+                  "codec": "lpcm",
+                  "rate_hz": 48000,
+                  "channels": 2
+                },
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "bitrate_bps": {
+                "state": "known",
+                "value": 1536000,
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "ceiling_bps": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "latency_us": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              }
+            }
+          ],
+          "bottleneck": 1,
+          "latency_us": {
+            "state": "unknown",
+            "reason": "not_exposed",
+            "detail": "no hop states its latency"
+          }
+        },
+        {
+          "access_path": "wasapi_exclusive",
+          "hops": [
+            {
+              "kind": "application",
+              "label": "application",
+              "format": {
+                "state": "known",
+                "value": {
+                  "codec": "lpcm",
+                  "rate_hz": 96000,
+                  "channels": 2
+                },
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "bitrate_bps": {
+                "state": "known",
+                "value": 3072000,
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "ceiling_bps": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "latency_us": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              }
+            },
+            {
+              "kind": "driver_host",
+              "label": "analog",
+              "format": {
+                "state": "known",
+                "value": {
+                  "codec": "lpcm",
+                  "rate_hz": 96000,
+                  "channels": 2
+                },
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "bitrate_bps": {
+                "state": "known",
+                "value": 3072000,
+                "confidence": "inferred",
+                "provenance": {
+                  "layer": "environment",
+                  "source": {
+                    "kind": "derived",
+                    "from": "path report"
+                  },
+                  "read_at_ms": 1798070400000
+                }
+              },
+              "ceiling_bps": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              },
+              "latency_us": {
+                "state": "unknown",
+                "reason": "not_exposed"
+              }
+            }
+          ],
+          "latency_us": {
+            "state": "unknown",
+            "reason": "not_exposed",
+            "detail": "no hop states its latency"
+          }
+        }
+      ]
+    },
+    {
+      "id": "wasapi:{0.0.1.00000000}.{00000000-0000-4000-8000-000000000002}",
+      "class": "hardware",
+      "direction": "capture",
+      "transport": {
+        "state": "known",
+        "value": "analog",
+        "confidence": "measured",
+        "provenance": {
+          "layer": "kernel_driver",
+          "source": {
+            "kind": "api",
+            "api": "WASAPI",
+            "call": "IPropertyStore (PKEY_AudioEndpoint_FormFactor)"
+          },
+          "read_at_ms": 1798070400000
+        }
+      },
+      "name": {
+        "state": "known",
+        "value": {
+          "plain": "Line In (High Definition Audio Device)"
+        },
+        "confidence": "measured",
+        "provenance": {
+          "layer": "sound_server",
+          "source": {
+            "kind": "api",
+            "api": "WASAPI",
+            "call": "IPropertyStore (PKEY_Device_FriendlyName)"
+          },
+          "read_at_ms": 1798070400000
+        }
+      },
+      "correlation": [
+        {
+          "id": {
+            "kind": "mm_device",
+            "id": "{0.0.1.00000000}.{00000000-0000-4000-8000-000000000002}"
+          },
+          "confidence": "measured"
+        },
+        {
+          "id": {
+            "kind": "pnp_device",
+            "instance_id": {
+              "kind": "serial",
+              "redacted": "sha256:66edc1066b97bd1b"
+            }
+          },
+          "confidence": "measured"
+        }
+      ],
+      "layers": [
+        {
+          "layer": "sink_chain",
+          "availability": {
+            "state": "unknown",
+            "reason": "not_exposed",
+            "detail": "only HDMI/DP outputs have a sink chain"
+          },
+          "caps": {}
+        },
+        {
+          "layer": "host_hardware",
+          "availability": {
+            "state": "read"
+          },
+          "caps": {}
+        },
+        {
+          "layer": "kernel_driver",
+          "availability": {
+            "state": "read"
+          },
+          "caps": {
+            "sample_formats": {
+              "state": "known",
+              "value": [
+                "s16_le"
+              ],
+              "confidence": "measured",
+              "provenance": {
+                "layer": "kernel_driver",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (exclusive)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "rates": {
+              "state": "known",
+              "value": {
+                "kind": "discrete",
+                "rates_hz": [
+                  16000,
+                  22050,
+                  32000,
+                  44100,
+                  48000,
+                  88200,
+                  96000
+                ]
+              },
+              "confidence": "measured",
+              "provenance": {
+                "layer": "kernel_driver",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (exclusive)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "channels": {
+              "state": "known",
+              "value": {
+                "min": 2,
+                "max": 2
+              },
+              "confidence": "measured",
+              "provenance": {
+                "layer": "kernel_driver",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (exclusive)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "channel_maps": {
+              "state": "known",
+              "value": [
+                {
+                  "positions": [
+                    "fl",
+                    "fr"
+                  ]
+                }
+              ],
+              "confidence": "measured",
+              "provenance": {
+                "layer": "kernel_driver",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (exclusive)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "passthrough": {
+              "state": "known",
+              "value": [],
+              "confidence": "measured",
+              "provenance": {
+                "layer": "kernel_driver",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (exclusive)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "direct_access": {
+              "state": "known",
+              "value": true,
+              "confidence": "measured",
+              "provenance": {
+                "layer": "kernel_driver",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (exclusive)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            }
+          }
+        },
+        {
+          "layer": "alsa_userspace",
+          "availability": {
+            "state": "unknown",
+            "reason": "not_exposed",
+            "detail": "Windows has no ALSA layer"
+          },
+          "caps": {}
+        },
+        {
+          "layer": "sound_server",
+          "availability": {
+            "state": "read"
+          },
+          "caps": {
+            "sample_formats": {
+              "state": "known",
+              "value": [
+                "s16_le",
+                "s24_le",
+                "s32_le",
+                "f32_le"
+              ],
+              "confidence": "measured",
+              "provenance": {
+                "layer": "sound_server",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (shared)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "rates": {
+              "state": "known",
+              "value": {
+                "kind": "discrete",
+                "rates_hz": [
+                  44100
+                ]
+              },
+              "confidence": "measured",
+              "provenance": {
+                "layer": "sound_server",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (shared)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "channels": {
+              "state": "known",
+              "value": {
+                "min": 2,
+                "max": 2
+              },
+              "confidence": "measured",
+              "provenance": {
+                "layer": "sound_server",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (shared)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "channel_maps": {
+              "state": "known",
+              "value": [
+                {
+                  "positions": [
+                    "fl",
+                    "fr"
+                  ]
+                }
+              ],
+              "confidence": "measured",
+              "provenance": {
+                "layer": "sound_server",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (shared)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "direct_access": {
+              "state": "known",
+              "value": false,
+              "confidence": "measured",
+              "provenance": {
+                "layer": "sound_server",
+                "source": {
+                  "kind": "api",
+                  "api": "WASAPI",
+                  "call": "IAudioClient::IsFormatSupported (shared)"
+                },
+                "read_at_ms": 1798070400000
+              }
+            }
+          }
+        },
+        {
+          "layer": "wireless",
+          "availability": {
+            "state": "unknown",
+            "reason": "not_exposed",
+            "detail": "not a wireless endpoint"
+          },
+          "caps": {}
+        }
+      ],
+      "effective": [
+        {
+          "access_path": "wasapi_shared",
+          "availability": {
+            "state": "partial"
+          },
+          "caps": {
+            "sample_formats": {
+              "state": "known",
+              "value": [
+                "s16_le"
+              ],
+              "confidence": "inferred",
+              "provenance": {
+                "layer": "environment",
+                "source": {
+                  "kind": "derived",
+                  "from": "intersection of the path's layers"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "rates": {
+              "state": "known",
+              "value": {
+                "kind": "discrete",
+                "rates_hz": [
+                  44100
+                ]
+              },
+              "confidence": "inferred",
+              "provenance": {
+                "layer": "environment",
+                "source": {
+                  "kind": "derived",
+                  "from": "intersection of the path's layers"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "channels": {
+              "state": "known",
+              "value": {
+                "min": 2,
+                "max": 2
+              },
+              "confidence": "inferred",
+              "provenance": {
+                "layer": "environment",
+                "source": {
+                  "kind": "derived",
+                  "from": "intersection of the path's layers"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "passthrough": {
+              "state": "known",
+              "value": [],
+              "confidence": "inferred",
+              "provenance": {
+                "layer": "environment",
+                "source": {
+                  "kind": "derived",
+                  "from": "intersection of the path's layers"
+                },
+                "read_at_ms": 1798070400000
+              }
+            }
+          },
+          "limited_by": [
+            {
+              "layer": "sound_server",
+              "field": "rates"
+            }
+          ]
+        },
+        {
+          "access_path": "wasapi_exclusive",
+          "availability": {
+            "state": "partial"
+          },
+          "caps": {
+            "sample_formats": {
+              "state": "known",
+              "value": [
+                "s16_le"
+              ],
+              "confidence": "inferred",
+              "provenance": {
+                "layer": "environment",
+                "source": {
+                  "kind": "derived",
+                  "from": "intersection of the path's layers"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "rates": {
+              "state": "known",
+              "value": {
+                "kind": "discrete",
+                "rates_hz": [
+                  16000,
+                  22050,
+                  32000,
+                  44100,
+                  48000,
+                  88200,
+                  96000
+                ]
+              },
+              "confidence": "inferred",
+              "provenance": {
+                "layer": "environment",
+                "source": {
+                  "kind": "derived",
+                  "from": "intersection of the path's layers"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "channels": {
+              "state": "known",
+              "value": {
+                "min": 2,
+                "max": 2
+              },
+              "confidence": "inferred",
+              "provenance": {
+                "layer": "environment",
+                "source": {
+                  "kind": "derived",
+                  "from": "intersection of the path's layers"
+                },
+                "read_at_ms": 1798070400000
+              }
+            },
+            "passthrough": {
+              "state": "known",
+              "value": [],
+              "confidence": "inferred",
+              "provenance": {
+                "layer": "environment",
+                "source": {
+                  "kind": "derived",
+                  "from": "intersection of the path's layers"
+                },
+                "read_at_ms": 1798070400000
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

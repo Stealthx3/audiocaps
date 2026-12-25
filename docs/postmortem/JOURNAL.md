@@ -19,3 +19,4 @@
 - 2026-12-24 · claude-code · WS3-PLAN · did: 1.1.3 released (range cache per sink, #19/#20); free-space checks (#21); WS3 Windows plan: Phase 11, docs/WINDOWS.md, 8 design decisions
 - 2026-12-24 · claude-code · WS3-11.3 · lab: lab-audiocaps-main started under the coordinator's standing override (IceSuite 1 guest, 81 GB free), shut down after the block
 - 2026-12-24 · claude-code · WS3-11.3 · lab: lab-icesuite-lab-win11dev started with virsh under the coordinator's interim OK (IceSuite 1 guest, 81 GB free), wasapi-dump on QEMU HDA, shut down with win11-dev.sh down; lab-audiocaps-main for Linux tests, shut down
+- 2026-12-25 · claude-code · WS3-11.4 · lab: win11dev (virsh start, interim OK) for live probes; lab-audiocaps-main for the Linux gate; both shut down
