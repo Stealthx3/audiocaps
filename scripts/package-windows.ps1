@@ -46,7 +46,23 @@ foreach ($fx in 'win11-qemu-hda', 'synthetic-win-hdmi-tv') {
 }
 Remove-Item -Recurse -Force $t
 
-Compress-Archive -Path $d -DestinationPath "$out\$name.zip" -Force
+# The zip is written entry by entry with '/' separators, as the zip format requires. Compress-Archive in
+# Windows PowerShell 5.1 stores '\', which other unzip tools take as part of the file name.
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$root = (Resolve-Path $out).Path
+$zip = [System.IO.Compression.ZipFile]::Open("$root\$name.zip", 'Create')
+try {
+    foreach ($f in Get-ChildItem -Recurse -File $d | Sort-Object FullName) {
+        $entry = $f.FullName.Substring($root.Length + 1).Replace('\', '/')
+        [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f.FullName, $entry, 'Optimal')
+    }
+} finally { $zip.Dispose() }
+$zip = [System.IO.Compression.ZipFile]::OpenRead("$root\$name.zip")
+try {
+    $entries = @($zip.Entries | ForEach-Object { $_.FullName })
+} finally { $zip.Dispose() }
+$bad = @($entries | Where-Object { $_.Contains('\') -or -not $_.StartsWith("$name/") })
+if ($bad.Count) { Write-Output "zip paths FAIL: $($bad[0])"; $fail = $true } else { Write-Output "zip paths: ok ($($entries.Count) entries, '/' separators, under $name/)" }
 $h = (Get-FileHash -Algorithm SHA256 "$out\$name.zip").Hash.ToLower()
 Set-Content -NoNewline -Encoding ascii -Path "$out\$name.zip.sha256" -Value "$h  $name.zip`n"
 $files = (Get-ChildItem -Recurse -File $d).Count

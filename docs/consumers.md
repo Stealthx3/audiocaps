@@ -230,6 +230,11 @@ means there, and which fields Windows can't fill, is in [WINDOWS.md](WINDOWS.md)
 - **Files:** ship `bin\audiocaps.dll` next to your executable. Link against `lib\audiocaps.lib`, or load
   the DLL with `LoadLibraryW` and `GetProcAddress`. `audiocaps.exe` is the CLI. `audiocaps capture` writes
   a redacted capture for bug reports.
+- **Runtime:** `audiocaps.dll` and `audiocaps.exe` are built with Microsoft's compiler and need the
+  Visual C++ runtime (`VCRUNTIME140.dll`, x64). Most PCs already have it. If yours doesn't, install
+  Microsoft's x64 Visual C++ Redistributable (https://aka.ms/vs/17/release/vc_redist.x64.exe), or ship that
+  redistributable with your installer. Windows reports a missing `VCRUNTIME140.dll` when it can't start the
+  CLI, or `LoadLibraryW` fails with `ERROR_MOD_NOT_FOUND`.
 - **Endpoints** have IDs `wasapi:{0.0.0.00000000}.{…}`, the MMDevice endpoint ID behind the prefix. Pass
   that part to `IMMDeviceEnumerator::GetDevice` to open the same device yourself.
 - **Access paths** are `wasapi_shared`, through the audio engine with its mix format and resampling, and
