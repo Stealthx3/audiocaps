@@ -15,6 +15,7 @@ pub mod live;
 pub mod matrix;
 #[cfg(windows)]
 pub(crate) mod notify;
+pub mod redact;
 pub(crate) mod sink;
 pub mod wave;
 
