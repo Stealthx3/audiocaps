@@ -77,4 +77,5 @@ Other limits, all stated in WINDOWS.md:
 2. Both packages are the artifacts of the merge commit's CI run on `main`, built and checked by
    `package-windows.ps1` (Windows, MSVC) and `build-portable.sh` with `package-release.sh` (Linux, Ubuntu 24.04
    container). Nothing is rebuilt: MSVC builds aren't byte-for-byte reproducible.
-3. The tag `v1.2.0` is on that merge commit, and the GitHub release holds both packages and their `.sha256`.
+3. The tag `v1.2.0` is on that merge commit. Pushing it runs `.github/workflows/release.yml`, which takes the two
+   packages from that run, checks them and publishes the GitHub release with their `.sha256`.

@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Publishes a GitHub release when a version tag is pushed. Nothing is built here: it takes the two packages
+# from the tagged commit's CI run on main, which must have passed, and checks them against the tag.
+# Tags are the maintainer's to push; docs/release-notes/<tag>.md must exist.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag matches the version, and the notes exist
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          [ "$TAG" = "v$version" ] || { echo "tag $TAG, version $version"; exit 1; }
+          [ -f "docs/release-notes/$TAG.md" ] || { echo "no docs/release-notes/$TAG.md"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Take the packages from this commit's passed CI run on main
+        run: |
+          sha="$(git rev-parse HEAD)"
+          run="$(gh run list --workflow ci.yml --branch main --commit "$sha" --status success --json databaseId --jq '.[0].databaseId')"
+          [ -n "$run" ] || { echo "no passed CI run on main for $sha"; exit 1; }
+          echo "CI run $run"
+          gh run download "$run" --name audiocaps-windows-x86_64 --dir dist
+          gh run download "$run" --name audiocaps-linux-x86_64 --dir dist
+      - name: Check the packages
+        run: |
+          cd dist
+          win="audiocaps-$VERSION-windows-x86_64.zip"; lin="audiocaps-$VERSION-linux-x86_64.tar.gz"
+          [ "$(ls | sort | tr '\n' ' ')" = "$lin $lin.sha256 $win $win.sha256 " ] || { ls; exit 1; }
+          sha256sum -c "$win.sha256" "$lin.sha256"
+          unzip -tq "$win"
+          unzip -Z1 "$win" | grep -qx "audiocaps-$VERSION-windows-x86_64/bin/audiocaps.exe"
+          tar -tzf "$lin" | grep -qx "audiocaps-$VERSION-linux-x86_64/bin/audiocaps"
+      - name: Publish
+        run: gh release create "$TAG" dist/* --verify-tag --title "AudioCaps $VERSION" --notes-file "docs/release-notes/$TAG.md"
