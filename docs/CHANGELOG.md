@@ -8,7 +8,7 @@ within v1).
 
 ## [Unreleased]
 
-## [1.2.0] - 2026-12-25
+## [1.2.0] - 2026-12-30
 
 AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive), no change to Linux behaviour.
 
@@ -20,8 +20,9 @@ AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive), no chang
   .NET examples print it.
 
 - The Windows zip, `audiocaps-1.2.0-windows-x86_64.zip`: `bin\audiocaps.dll`, `bin\audiocaps.exe`,
-  `lib\audiocaps.lib`, the header, the schema, the rule packs and the docs. It needs Microsoft's x64 Visual C++
-  runtime, which most PCs have; [consumers.md](consumers.md#windows-12) says what to do when it's missing.
+  `lib\audiocaps.lib`, the header, the schema, the rule packs and the docs. There is nothing to
+  install: the Visual C++ runtime is built in, and `audiocaps.exe` runs by itself from Command Prompt or
+  PowerShell.
 - Groundwork for Windows (WS3, `docs/WINDOWS.md`). The core, the dumps and fixture replay build for
   Windows. The Linux readers (alsa-lib, PipeWire, PulseAudio, BlueZ, JACK, CEC, rtkit, inotify)
   are Linux-only and report `unknown` elsewhere. In dispatch mode on Windows, `ac_watch_fd` returns
@@ -50,7 +51,11 @@ AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive), no chang
   in `docs/WINDOWS-HARDWARE-CHECKLIST.md`.
 - Windows: the format-matrix cache keys on the jack's connection state and the driver's sink information
   (manufacturer, product and port ID), as well as the endpoint and its formats. Another TV or receiver on
-  the same output is never served the previous sink's answers.
+  the same output is never served the previous sink's answers. Changes drop
+  the cached answers in any app, not only one that runs a watch: the first format read registers for
+  Windows' device events for the life of the process, and without them nothing is cached.
+- `audiocaps_model::sink_key()`: the one function both systems build the sink key with. A sink whose
+  EDID has an invalid manufacturer ID now gets the same key on Windows as on Linux.
 - Windows: the watch. An `IMMNotificationClient` re-probes the watched scope when a device is added or
   removed, or when its state, the default or a property changes. The new cause is `WindowsDevice`.
   Changes drop that endpoint's cached format matrix. A finished background matrix read also triggers an

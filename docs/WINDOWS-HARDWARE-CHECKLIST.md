@@ -6,7 +6,7 @@ Windows is covered by fixtures and unit tests only (`tests/fixtures/synthetic-wi
 checks are run on real hardware. They are for the maintainer, on a Windows 11 PC with a real HDMI receiver
 or TV. Each check says what to run and what to compare.
 
-Run everything from the release tarball's `bin\audiocaps.exe` (or a CI artifact), in a normal user
+Run everything from the release zip's `bin\audiocaps.exe` (or a CI artifact), in a normal user
 session. Nothing here changes Windows' audio settings unless a step says so.
 
 ## Before you start

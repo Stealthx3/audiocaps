@@ -313,6 +313,9 @@ fn read_client(device: &IMMDevice, opts: &ReadOptions, e: &mut EndpointDump) {
     if opts.cache_only {
         return;
     }
+    // Listen for changes before asking, with or without a watch: an app that only probes must not be
+    // served answers from before a change.
+    let watched = super::notify::keep_watching();
     // Taken before asking: a change event during the fill keeps its answers out of the cache.
     let since = super::cache::MATRIX.epoch(&key.id);
     let lpcm = matrix::lpcm();
@@ -331,7 +334,12 @@ fn read_client(device: &IMMDevice, opts: &ReadOptions, e: &mut EndpointDump) {
         .iter()
         .any(|a| matches!(&a.answer, Answer::Error { hresult } if hresult == BUSY));
     if !busy {
-        super::cache::MATRIX.insert_since(key, (e.shared.clone(), e.exclusive.clone()), since);
+        super::cache::MATRIX.insert_since(
+            key,
+            (e.shared.clone(), e.exclusive.clone()),
+            since,
+            watched,
+        );
     }
 }
 

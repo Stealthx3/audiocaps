@@ -42,9 +42,9 @@ jobs:
       - run: cargo test --workspace --lib --bins --locked
       - run: cargo test --locked -p audiocaps-backends --test gaps --test wasapi_live --test windows
       - run: cargo build --release --locked -p audiocaps-cli -p audiocaps-ffi
-      # The Windows release zip, checked as in the lab: CLI version, and the C example built with
-      # MSVC against the package and run on the Windows fixtures. Release packages are still built
-      # in the lab from the merge commit; this artifact is for review.
+      # The Windows release zip, checked: CLI version, no Visual C++ runtime needed, the CLI alone from
+      # Command Prompt and PowerShell, and the C example built with MSVC against the package and run on
+      # the Windows fixtures. The artifact of the merge commit's run on main is the release zip.
       - run: powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1
       - uses: actions/upload-artifact@v4
         with:
@@ -74,3 +74,18 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # Unit tests and every fixture replay (golden snapshots, findings, sinks, parsers).
       - run: cargo test --workspace --locked
+  linux-package:
+    name: Linux release tarball
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # As in the lab: built in an Ubuntu 24.04 container (glibc 2.39), then checked from a clean folder.
+      # The artifact of the merge commit's run on main is the release tarball.
+      - run: bash scripts/build-portable.sh
+      - run: bash scripts/package-release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audiocaps-linux-x86_64
+          path: |
+            target/dist/*.tar.gz
+            target/dist/*.tar.gz.sha256

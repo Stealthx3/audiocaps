@@ -5,20 +5,27 @@
 //! (`wasapi::cache`), so the next probe asks the endpoint again. Registering a client is read-only:
 //! nothing about the device changes.
 //!
+//! There are two registrations. [`DeviceEvents`] belongs to a watch and wakes it. [`keep_watching`]
+//! belongs to the process: the first format matrix read registers it, so cached answers are dropped
+//! on a change even in an app that never starts a watch.
+//!
 //! The client is a COM object, so this module allows `unsafe` at its boundary, as `wasapi::live`
 //! does.
 
 #![allow(unsafe_code)]
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
-use windows::Win32::Foundation::PROPERTYKEY;
+use windows::Win32::Foundation::{E_FAIL, HMODULE, PROPERTYKEY};
 use windows::Win32::Media::Audio::{
     DEVICE_STATE, EDataFlow, ERole, IMMDeviceEnumerator, IMMNotificationClient,
     IMMNotificationClient_Impl, MMDeviceEnumerator,
 };
-use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
+use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, CoIncrementMTAUsage};
+use windows::Win32::System::LibraryLoader::{
+    GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_PIN, GetModuleHandleExW,
+};
 use windows::core::{PCWSTR, Result, implement};
 
 use super::cache::MATRIX;
@@ -67,6 +74,54 @@ impl IMMNotificationClient_Impl for Client_Impl {
         self.changed(Some(id));
         Ok(())
     }
+}
+
+/// Makes sure change events reach the matrix cache for the rest of the process, and says whether they
+/// do. The first call registers the client; a failed call is tried again at the next one.
+pub(crate) fn keep_watching() -> bool {
+    static REGISTERED: Mutex<bool> = Mutex::new(false);
+    let mut done = REGISTERED.lock().unwrap_or_else(|p| p.into_inner());
+    if !*done {
+        // On its own thread: the caller's may be a single-threaded apartment the app owns.
+        *done = std::thread::Builder::new()
+            .name("audiocaps-events".into())
+            .spawn(|| register_for_process().is_ok())
+            .ok()
+            .and_then(|t| t.join().ok())
+            .unwrap_or(false);
+    }
+    *done
+}
+
+/// Registers a client that is never unregistered. What it needs is kept for the life of the process:
+/// this module stays loaded (a callback into an unloaded `audiocaps.dll` would crash the app), and so
+/// does COM's multithreaded apartment.
+fn register_for_process() -> Result<()> {
+    let _com = Com::init().map_err(|_| windows::core::Error::from_hresult(E_FAIL))?;
+    let here = keep_watching as fn() -> bool as *const u16;
+    let mut module = HMODULE::default();
+    // SAFETY: with FROM_ADDRESS the "name" is an address inside this module, never read as a string.
+    unsafe {
+        GetModuleHandleExW(
+            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+            PCWSTR(here),
+            &mut module,
+        )
+    }?;
+    // SAFETY: no arguments; the reference is deliberately never given back.
+    unsafe { CoIncrementMTAUsage() }?;
+    // SAFETY: COM is initialized on this thread.
+    let enumerator: IMMDeviceEnumerator =
+        unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }?;
+    let client: IMMNotificationClient = Client {
+        fired: Arc::new(AtomicBool::new(false)),
+    }
+    .into();
+    // SAFETY: a valid enumerator and client; both are leaked below, so they outlive the registration.
+    unsafe { enumerator.RegisterEndpointNotificationCallback(&client) }?;
+    std::mem::forget(client);
+    std::mem::forget(enumerator);
+    Ok(())
 }
 
 /// MMDevice change notifications for the watch thread. Unregistered on drop.
@@ -126,6 +181,13 @@ impl Drop for DeviceEvents {
 mod tests {
     use super::*;
     use crate::wasapi::cache::{MATRIX, MatrixKey};
+
+    #[test]
+    fn the_process_listens_without_a_watch() {
+        // Wherever a watch can register, a plain probe can too, and it stays registered.
+        assert_eq!(keep_watching(), DeviceEvents::open().is_some());
+        assert_eq!(keep_watching(), keep_watching());
+    }
 
     #[test]
     fn callbacks_mark_a_change_and_drop_the_endpoints_cache() {

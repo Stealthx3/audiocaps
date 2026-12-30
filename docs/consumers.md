@@ -230,11 +230,14 @@ means there, and which fields Windows can't fill, is in [WINDOWS.md](WINDOWS.md)
 - **Files:** ship `bin\audiocaps.dll` next to your executable. Link against `lib\audiocaps.lib`, or load
   the DLL with `LoadLibraryW` and `GetProcAddress`. `audiocaps.exe` is the CLI. `audiocaps capture` writes
   a redacted capture for bug reports.
-- **Runtime:** `audiocaps.dll` and `audiocaps.exe` are built with Microsoft's compiler and need the
-  Visual C++ runtime (`VCRUNTIME140.dll`, x64). Most PCs already have it. If yours doesn't, install
-  Microsoft's x64 Visual C++ Redistributable (https://aka.ms/vs/17/release/vc_redist.x64.exe), or ship that
-  redistributable with your installer. Windows reports a missing `VCRUNTIME140.dll` when it can't start the
-  CLI, or `LoadLibraryW` fails with `ERROR_MOD_NOT_FOUND`.
+- **Runtime:** nothing to install. `audiocaps.dll` and `audiocaps.exe` have the Visual C++ runtime built in
+  and use only DLLs that are part of Windows. Free anything the library returns with its own functions, as
+  the header says, never with your `free()`.
+- **On its own:** `audiocaps.exe` needs no other file. From Command Prompt or PowerShell, in the folder it
+  is in, run `.\audiocaps.exe probe` (or any other command; `--help` lists them). The builds aren't
+  code-signed, so SmartScreen may ask before the first run.
+- **Unloading:** the first format read registers for device events for the life of the process, so
+  `audiocaps.dll` stays loaded after `FreeLibrary`.
 - **Endpoints** have IDs `wasapi:{0.0.0.00000000}.{…}`, the MMDevice endpoint ID behind the prefix. Pass
   that part to `IMMDeviceEnumerator::GetDevice` to open the same device yourself.
 - **Access paths** are `wasapi_shared`, through the audio engine with its mix format and resampling, and

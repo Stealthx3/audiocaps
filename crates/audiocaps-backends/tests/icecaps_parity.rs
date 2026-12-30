@@ -3,8 +3,8 @@
 //! `tests/parity/README.md`): AudioCaps' answer for every vector must equal the expected one, or be a
 //! line for `audiocaps` in `known-differences.tsv`. Adapted from IceCaps' `crates/icecaps-parity`.
 //!
-//! The sink key has no public function: it is derived in snapshot assembly, so each vector is
-//! replayed through the `synthetic-hdmi-earc-cec` fixture with its EDID replaced and the ELD's
+//! The sink key (`audiocaps_model::sink_key`) is checked where apps read it, in the snapshot: each
+//! vector is replayed through the `synthetic-hdmi-earc-cec` fixture with its EDID replaced and the ELD's
 //! manufacturer and product bytes set from the vector, as the kernel's `drm_edid_to_eld` copies them.
 //! Unix only: the fixture's sysfs paths contain ':' and the Windows checkout leaves them out.
 #![cfg(unix)]
@@ -87,6 +87,34 @@ fn sink_key(name: &str, raw: &[u8]) -> Option<String> {
     (key["state"] == "known")
         .then(|| key["value"].as_str().map(str::to_string))
         .flatten()
+}
+
+/// The sink key the Windows assembly reports for the same EDID, as the attached monitor's.
+fn windows_sink_key(name: &str, raw: &[u8]) -> Option<String> {
+    let work = std::env::temp_dir().join(format!(
+        "audiocaps-parity-win-{}-{name}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&work);
+    copy_tree(&repo().join("tests/fixtures/synthetic-win-hdmi-tv"), &work).expect("copy fixture");
+    let file = work.join("commands/wasapi.json");
+    let mut doc: Value = serde_json::from_slice(&read(&file)).expect("wasapi.json");
+    let hex: String = raw.iter().map(|b| format!("{b:02x}")).collect();
+    doc["monitors"] = json!([{ "instance_id": "DISPLAY\\TST0000\\0", "edid_hex": hex }]);
+    let sink = &mut doc["endpoints"][0]["sink"];
+    sink["manufacturer_id"] = json!(u16::from_le_bytes([raw[8], raw[9]]));
+    sink["product_id"] = json!(u16::from_le_bytes([raw[10], raw[11]]));
+    std::fs::write(&file, serde_json::to_vec(&doc).unwrap()).unwrap();
+    let root = SystemRoot::fixture(&work).expect("fixture root");
+    let snap =
+        serde_json::to_value(audiocaps_backends::probe(&root, &ProbeScope::everything())).unwrap();
+    let _ = std::fs::remove_dir_all(&work);
+    snap["endpoints"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find_map(|e| e["sink"]["identity"]["sink_key"]["value"].as_str())
+        .map(str::to_string)
 }
 
 fn hex16(v: u16) -> String {
@@ -318,4 +346,37 @@ fn every_vector_matches_or_is_a_listed_difference() {
         "fixed, remove from known-differences.tsv: {:?}",
         known.keys().collect::<Vec<_>>()
     );
+}
+
+/// Apps store settings under the sink key, so a TV must have the same one on both systems.
+#[test]
+fn windows_and_linux_give_every_vector_the_same_sink_key() {
+    let dir = set_dir();
+    let m = manifest(&dir);
+    let mut checked = 0;
+    let mut different = vec![];
+    let mut check = |name: &str, raw: &[u8]| {
+        let (linux, windows) = (sink_key(name, raw), windows_sink_key(name, raw));
+        if linux != windows || linux.is_none() {
+            different.push(format!("{name}: Linux {linux:?}, Windows {windows:?}"));
+        }
+        checked += 1;
+        linux
+    };
+    for v in m["vectors"].as_array().expect("vectors") {
+        let raw = read(&dir.join(v["edid"].as_str().expect("edid")));
+        if parse_edid(&raw).is_ok() {
+            check(v["name"].as_str().expect("name"), &raw);
+        }
+    }
+    // The set's invalid manufacturer id is 0x0000, the same in both byte orders. This one isn't.
+    let mut raw = read(&dir.join("edid/synthetic-invalid-pnp.bin"));
+    (raw[8], raw[9]) = (0x00, 0x21);
+    raw[127] = raw[..127].iter().fold(0u8, |s, b| s.wrapping_sub(*b));
+    assert_eq!(
+        check("invalid-pnp-asymmetric", &raw).as_deref(),
+        Some("2100-a030")
+    );
+    assert!(checked > 15, "only {checked} vectors were compared");
+    assert!(different.is_empty(), "{}", different.join("\n"));
 }

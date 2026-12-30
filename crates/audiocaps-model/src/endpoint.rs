@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::caps::{CapabilitySet, CodecCapability, Speaker};
 use crate::detail::{LayerDetail, MidiPort};
 use crate::path::{EffectiveSet, PathReport};
-use crate::redact::{Redact, RedactionPolicy, Sensitive};
+use crate::redact::{Redact, RedactionPolicy, Sensitive, stable_hash};
 use crate::scope::LayerKind;
 use crate::value::{Confidence, UnknownReason, Value};
 
@@ -256,6 +256,29 @@ pub struct SinkIdentity {
     pub serial: Option<Sensitive>,
     /// Stable key apps can store settings under; derived from manufacturer, product and serial hash.
     pub sink_key: Value<String>,
+}
+
+/// The sink key: `<PNP id>-<product hex>-<serial hash>`, or `<PNP id>-<product hex>` without a
+/// serial, or `<raw manufacturer hex>-<product hex>` when the manufacturer id isn't valid PNP.
+///
+/// The one place it is built, for every backend: apps store settings under it, so the same sink must
+/// get the same key on Linux and Windows. DisplayCaps' `sink_key` gives the same keys.
+/// `raw_manufacturer` is the manufacturer id as an ELD holds it (EDID bytes 8–9 as a little-endian
+/// number).
+pub fn sink_key(
+    pnp: Option<&str>,
+    raw_manufacturer: u16,
+    product: u16,
+    serial: Option<&str>,
+) -> String {
+    match (pnp, serial) {
+        (Some(m), Some(s)) => format!(
+            "{m}-{product:04x}-{}",
+            stable_hash(s).trim_start_matches("sha256:")
+        ),
+        (Some(m), None) => format!("{m}-{product:04x}"),
+        (None, _) => format!("{raw_manufacturer:04x}-{product:04x}"),
+    }
 }
 
 /// One layer's view of an endpoint.
