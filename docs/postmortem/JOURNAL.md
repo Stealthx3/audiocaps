@@ -30,3 +30,5 @@
 - 2026-12-25 · claude-code · REL-1.2 test bundle · guest run passed (menu-label bug fixed); win11dev shut down
 - 2026-12-25 · claude-code · REL-1.2 · zip paths fixed in package-windows.ps1 and the VC++ runtime documented (PR on the release branch)
 - 2026-12-25 · claude-code · REL-1.2 · a verified copy of CI run 51716275207's Windows zip kept outside the repository; release step 1 names it
+- 2026-12-25 · claude-code · TEST-parity · IceCaps EDID parity set 1.1 vendored (3bca774) with its runner; lab: lab-audiocaps-main
+- 2026-12-25 · claude-code · TEST-parity · parity 21/21, drift check caught a planted change, gate PASS; lab-audiocaps-main shut down
