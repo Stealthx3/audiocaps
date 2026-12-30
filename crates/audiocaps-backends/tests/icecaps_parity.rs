@@ -11,6 +11,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use audiocaps_backends::SystemRoot;
 use audiocaps_model::ProbeScope;
@@ -53,10 +54,19 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// A folder of its own per replay: the tests run in parallel over the same vectors.
+fn work_dir(name: &str) -> PathBuf {
+    static N: AtomicU32 = AtomicU32::new(0);
+    std::env::temp_dir().join(format!(
+        "audiocaps-parity-{}-{}-{name}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::SeqCst)
+    ))
+}
+
 /// The sink key AudioCaps' snapshot reports for an HDMI sink with this EDID.
 fn sink_key(name: &str, raw: &[u8]) -> Option<String> {
-    let work = std::env::temp_dir().join(format!("audiocaps-parity-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&work);
+    let work = work_dir(name);
     copy_tree(
         &repo().join("tests/fixtures/synthetic-hdmi-earc-cec"),
         &work,
@@ -91,11 +101,7 @@ fn sink_key(name: &str, raw: &[u8]) -> Option<String> {
 
 /// The sink key the Windows assembly reports for the same EDID, as the attached monitor's.
 fn windows_sink_key(name: &str, raw: &[u8]) -> Option<String> {
-    let work = std::env::temp_dir().join(format!(
-        "audiocaps-parity-win-{}-{name}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&work);
+    let work = work_dir(name);
     copy_tree(&repo().join("tests/fixtures/synthetic-win-hdmi-tv"), &work).expect("copy fixture");
     let file = work.join("commands/wasapi.json");
     let mut doc: Value = serde_json::from_slice(&read(&file)).expect("wasapi.json");

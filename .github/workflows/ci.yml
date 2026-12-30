@@ -82,6 +82,11 @@ jobs:
       # As in the lab: built in an Ubuntu 24.04 container (glibc 2.39), then checked from a clean folder.
       # The artifact of the merge commit's run on main is the release tarball.
       - run: bash scripts/build-portable.sh
+      # The libraries the packaged CLI and C example load when they are checked.
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            libasound2t64 libpipewire-0.3-0t64 libpulse0 libjack-jackd2-0
       - run: bash scripts/package-release.sh
       - uses: actions/upload-artifact@v4
         with:
