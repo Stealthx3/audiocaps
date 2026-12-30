@@ -181,6 +181,8 @@ pub(crate) fn view(
     let serial = edid_serial(raw);
     let identity = identity(
         pnp.as_deref(),
+        // The key's fallback uses the ELD's byte order, as on Linux; the parsed EDID has it swapped.
+        edid.manufacturer_id.swap_bytes(),
         product,
         model.as_deref(),
         serial,
@@ -324,20 +326,14 @@ fn quirk_prov(applied: &[AppliedQuirk], now: u64) -> Provenance {
 
 fn identity(
     pnp: Option<&str>,
+    raw_manufacturer: u16,
     product: u16,
     model: Option<&str>,
     serial: Option<String>,
     p: &Provenance,
     now: u64,
 ) -> SinkIdentity {
-    let sink_key = match (pnp, &serial) {
-        (Some(m), Some(s)) => format!(
-            "{m}-{product:04x}-{}",
-            audiocaps_model::redact::stable_hash(s).trim_start_matches("sha256:")
-        ),
-        (Some(m), None) => format!("{m}-{product:04x}"),
-        (None, _) => format!("unknown-{product:04x}"),
-    };
+    let sink_key = audiocaps_model::sink_key(pnp, raw_manufacturer, product, serial.as_deref());
     SinkIdentity {
         manufacturer_id: match pnp {
             Some(m) => Value::measured(m.to_string(), p.clone()),
@@ -385,6 +381,7 @@ fn identity_only(
     let record = SinkRecord {
         identity: identity(
             pnp.as_deref(),
+            s.manufacturer_id,
             s.product_id,
             Some(&s.description),
             None,

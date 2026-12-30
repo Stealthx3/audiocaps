@@ -396,14 +396,7 @@ impl Ctx<'_> {
             .or(eld_name.clone());
         let serial = edid.as_ref().and_then(|(c, _)| edid_serial(&c.edid));
         let id_src = p_edid.clone().unwrap_or_else(|| p_eld.clone());
-        let sink_key = match (&pnp, &serial) {
-            (Some(m), Some(s)) => format!(
-                "{m}-{product:04x}-{}",
-                audiocaps_model::redact::stable_hash(s).trim_start_matches("sha256:")
-            ),
-            (Some(m), None) => format!("{m}-{product:04x}"),
-            (None, _) => format!("{mfg:04x}-{product:04x}"),
-        };
+        let sink_key = audiocaps_model::sink_key(pnp.as_deref(), mfg, product, serial.as_deref());
         let identity = SinkIdentity {
             manufacturer_id: match &pnp {
                 Some(m) => Value::measured(m.clone(), id_src.clone()),

@@ -8,6 +8,9 @@
 //! describes, as well as the endpoint and its formats. Change events (WS3 11.6) drop an endpoint's
 //! entries with [`MatrixCache::forget`]. The key is built here, on every OS, so it is tested from
 //! fixtures.
+//!
+//! Dropping entries never depends on the app running a watch: an entry is kept only while the
+//! process listens for change events (`wasapi::notify::keep_watching`).
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -95,9 +98,19 @@ impl MatrixCache {
     }
 
     /// Keeps answers read since `since`, unless the endpoint changed (`forget`, `clear`) meanwhile:
-    /// then they may describe the device as it was, and the next probe reads again. Returns whether
-    /// they were kept.
-    pub fn insert_since(&self, key: MatrixKey, answers: MatrixAnswers, since: Epoch) -> bool {
+    /// then they may describe the device as it was, and the next probe reads again. `watched` says
+    /// whether change events reach this cache; without them nothing would ever drop the entry, so it
+    /// isn't kept. Returns whether they were kept.
+    pub fn insert_since(
+        &self,
+        key: MatrixKey,
+        answers: MatrixAnswers,
+        since: Epoch,
+        watched: bool,
+    ) -> bool {
+        if !watched {
+            return false;
+        }
         let mut i = self.inner();
         let now = Epoch(i.epochs.get(&key.id).copied().unwrap_or(0), i.all);
         if now != since {
@@ -194,16 +207,26 @@ mod tests {
         let started = cache.epoch(&tv.id);
         // A state or property change arrives while the matrix is being asked.
         cache.forget(&tv.id);
-        assert!(!cache.insert_since(MatrixKey::of(&tv), answers(&tv), started));
+        assert!(!cache.insert_since(MatrixKey::of(&tv), answers(&tv), started, true));
         assert!(cache.get(&MatrixKey::of(&tv)).is_none());
         // A fill that started after the change is kept; another endpoint's change doesn't matter.
         let started = cache.epoch(&tv.id);
         cache.forget("another endpoint");
-        assert!(cache.insert_since(MatrixKey::of(&tv), answers(&tv), started));
+        assert!(cache.insert_since(MatrixKey::of(&tv), answers(&tv), started, true));
         // clear() also counts as a change.
         let started = cache.epoch(&tv.id);
         cache.clear();
-        assert!(!cache.insert_since(MatrixKey::of(&tv), answers(&tv), started));
+        assert!(!cache.insert_since(MatrixKey::of(&tv), answers(&tv), started, true));
+    }
+
+    #[test]
+    fn without_change_events_nothing_is_kept() {
+        // The shape of the 1.1.3 bug: an app that only probes, with nothing to drop its entries.
+        let cache = MatrixCache::default();
+        let tv = hdmi();
+        let started = cache.epoch(&tv.id);
+        assert!(!cache.insert_since(MatrixKey::of(&tv), answers(&tv), started, false));
+        assert!(cache.get(&MatrixKey::of(&tv)).is_none());
     }
 
     #[test]

@@ -1,9 +1,9 @@
 # AudioCaps 1.2 — Windows (WS3)
 
-Status: **the Phase 11 gate is met** (25 Dec 2026). The release waits for the maintainer's yes. After it, the
-coordinating session sets the version, tags `v1.2.0` and publishes the GitHub release with the Linux tarball
-and the Windows zip and their checksums. The plan and design are in [WINDOWS.md](WINDOWS.md), and the tasks
-in [PLAN.md](PLAN.md) (Phase 11).
+Status: **released on 30 Dec 2026** on the maintainer's yes of that day, with the two Windows fixes of the
+release review and the Visual C++ runtime built in. The real-HDMI checklist hasn't been run yet, and the
+release notes say so. The plan and design are in [WINDOWS.md](WINDOWS.md), and the tasks in
+[PLAN.md](PLAN.md) (Phase 11).
 
 ## What 1.2 adds
 
@@ -45,6 +45,19 @@ in [PLAN.md](PLAN.md) (Phase 11).
 | Capture → import (redaction check) → replay, no real IDs left | Win11 guest | pass |
 | Watch: a pending first snapshot fills in by itself; dispatch-mode event handle | Win11 guest | gen 2 about 100 ms after the initial snapshot; the handle is signalled |
 
+## Changes after that gate (30 Dec 2026)
+
+The binaries of 25 Dec are not the ones released. After them:
+
+- Cached format answers are dropped on a device change in every app, not only one running a watch.
+- The sink key comes from one function on both systems; every vector of the shared EDID parity set gives the
+  same key through the Linux and the Windows assembly (`tests/icecaps_parity.rs`).
+- The Visual C++ runtime is linked in. `package-windows.ps1` checks that neither binary imports it, and runs
+  the CLI alone from Command Prompt and PowerShell.
+
+These were tested on GitHub's Windows and Linux runners (fmt, clippy, tests, both packages), not in the
+Win11 lab guest: the guest's passive check and watch check above were run on the build of 25 Dec.
+
 ## What the lab does not cover
 
 The lab guest has QEMU's HDA codec and no HDMI receiver. **The HDMI/DP sink chain on Windows is covered by
@@ -56,13 +69,12 @@ Other limits, all stated in WINDOWS.md:
 - `eld_valid` and devices behind the sink are `unknown` (no ELD, no CEC on Windows).
 - Bluetooth codecs are `unknown`.
 - Active probes and the software codec check are `not_implemented` on Windows.
+- The binaries aren't code-signed.
 
-## Release steps (after the maintainer's yes)
+## How it was released
 
-1. A release PR: workspace version 1.2.0, `Cargo.lock`, the CHANGELOG `[1.2.0]` section, and an approval
-   line in DECISIONS.
-2. After the merge, from the merge commit:
-   - the Linux tarball in `lab-audiocaps-main` (`build-portable.sh`, `package-release.sh`);
-   - the Windows zip in the Win11 guest (`cargo build --release`, `package-windows.ps1`);
-   - both with their `.sha256`.
-3. The coordinating session tags `v1.2.0` and publishes the release with both packages.
+1. The release PR was merged to `main`.
+2. Both packages are the artifacts of the merge commit's CI run on `main`, built and checked by
+   `package-windows.ps1` (Windows, MSVC) and `build-portable.sh` with `package-release.sh` (Linux, Ubuntu 24.04
+   container). Nothing is rebuilt: MSVC builds aren't byte-for-byte reproducible.
+3. The tag `v1.2.0` is on that merge commit, and the GitHub release holds both packages and their `.sha256`.
