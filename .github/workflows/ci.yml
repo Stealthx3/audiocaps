@@ -80,7 +80,7 @@ jobs:
       # The -dev packages the backends link against; no server is installed or started.
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends pkg-config clang libclang-dev \
+          sudo apt-get install -y -qq --no-install-recommends pkg-config clang libclang-dev strace \
             libasound2-dev libpipewire-0.3-dev libpulse-dev libjack-jackd2-dev
       - run: rustup show active-toolchain
       - run: cargo fmt --all --check
@@ -89,6 +89,8 @@ jobs:
       - run: cargo test --workspace --locked
       # The soname of a normal build, and the `soname` feature in a dependent cdylib (refinement C-01).
       - run: bash scripts/check-soname.sh
+      # The passive check itself: it must fail when its command is missing, fails or opens nothing.
+      - run: bash scripts/test-check-passive.sh
   linux-package:
     name: Linux release tarball
     runs-on: ubuntu-24.04
