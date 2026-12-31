@@ -13,6 +13,11 @@ within v1).
 - `scripts/check-passive.sh` fails with a message when its command is missing, fails or opens no file. A missing
   command already stopped it, but silently.
 
+### Fixed
+
+- `audiocaps capture` (Linux): a USB serial of digits only is redacted where `pw-dump` writes it as a number, and in
+  output that isn't valid JSON; and it no longer stops a capture or replaces an equal number, such as a sample rate.
+
 ## [1.2.0]
 
 AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive). On Linux it has every fix of 1.1.4
