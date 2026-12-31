@@ -702,3 +702,43 @@ fn can_play_checks_a_carrier_against_all_the_sinks_audio_blocks() {
         other => panic!("{other:?}"),
     }
 }
+
+/// Two displays of one model on one GPU: the ELD can't tell them apart, so neither endpoint may
+/// claim one display's serial, connector or key (refinement C-05).
+#[test]
+fn two_displays_of_one_model_are_not_mixed_up() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/synthetic-hdmi-two-same-model");
+    let s = probe_with(
+        &SystemRoot::fixture(dir).unwrap(),
+        &ProbeScope::everything(),
+        &ProbeOptions::unbounded(),
+    );
+    for id in ["alsa:card0/pcm3p", "alsa:card0/pcm7p"] {
+        let e = s.endpoints.iter().find(|e| e.id.0 == id).unwrap();
+        let sink = e.sink.as_ref().expect("sink record");
+        assert!(sink.identity.serial.is_none(), "{id}");
+        assert_eq!(
+            sink.identity.sink_key.known().map(String::as_str),
+            Some("HEC-a030"),
+            "{id}: the model-level key"
+        );
+        let why = serde_json::to_string(&sink.identity.sink_key).unwrap();
+        assert!(
+            why.contains("card0-HDMI-A-1, card0-HDMI-A-2"),
+            "{id}: {why}"
+        );
+        let link = sink.link.as_ref().unwrap().known().unwrap();
+        assert_eq!(link.connector, None, "{id}");
+        // Both TVs state it, so it holds whichever one this is.
+        assert_eq!(link.physical_address, Some(0x2000), "{id}");
+        assert!(
+            !e.correlation
+                .iter()
+                .any(|k| matches!(k.id, CorrelationId::DrmConnector { .. })),
+            "{id}"
+        );
+        // What the model accepts is still known.
+        assert_eq!(sink.audio_descriptors.known().unwrap().len(), 5, "{id}");
+    }
+}

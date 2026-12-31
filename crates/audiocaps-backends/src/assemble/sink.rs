@@ -47,6 +47,56 @@ impl EldSrc {
     }
 }
 
+/// The EDIDs that may be the sink's. An ELD names a model, not a unit: with two displays of one
+/// model connected, nothing tells which one a PCM plays on. (The ELD's port id doesn't either:
+/// drivers leave it zero or fill it with values that name no connector.) Then only what all of them
+/// state counts, and what names one display (serial, connector, CEC bus) is left out.
+struct SinkEdids<'a>(Vec<(&'a DrmConnector, Edid)>);
+
+impl SinkEdids<'_> {
+    /// The connector, when only one display can be the sink.
+    fn only(&self) -> Option<&DrmConnector> {
+        match self.0.as_slice() {
+            [(c, _)] => Some(c),
+            _ => None,
+        }
+    }
+
+    /// A value every candidate gives.
+    fn agreed<T: PartialEq>(&self, f: impl Fn(&DrmConnector, &Edid) -> T) -> Option<T> {
+        let mut values = self.0.iter().map(|(c, e)| f(c, e));
+        let first = values.next()?;
+        values.all(|v| v == first).then_some(first)
+    }
+
+    /// Why the display can't be told, when several are the same model.
+    fn ambiguous(&self) -> Option<String> {
+        (self.0.len() > 1).then(|| {
+            let names: Vec<&str> = self.0.iter().map(|(c, _)| c.name.as_str()).collect();
+            format!(
+                "{} connected displays are this model ({}) and the audio device doesn't say which one it plays on",
+                names.len(),
+                names.join(", ")
+            )
+        })
+    }
+
+    /// Where the values come from: the EDID, or all of them.
+    fn source(&self) -> Option<Source> {
+        match self.0.as_slice() {
+            [] => None,
+            [(c, _)] => Some(Source::file(format!("/sys/class/drm/{}/edid", c.name))),
+            all => {
+                let names: Vec<&str> = all.iter().map(|(c, _)| c.name.as_str()).collect();
+                Some(Source::derived(format!(
+                    "what the EDIDs of {} agree on",
+                    names.join(", ")
+                )))
+            }
+        }
+    }
+}
+
 /// What the sink chain contributes to an endpoint.
 pub(crate) struct SinkView {
     pub record: Option<SinkRecord>,
@@ -318,25 +368,28 @@ impl Ctx<'_> {
         })
     }
 
-    /// The DRM connector whose EDID has the ELD's identity (same GPU when known).
-    fn edid_for(&self, data: Option<&CardData>, ids: (u16, u16)) -> Option<(&DrmConnector, Edid)> {
+    /// The connected DRM connectors whose EDID has the ELD's identity (on the same GPU when any is).
+    fn edids_for(&self, data: Option<&CardData>, ids: (u16, u16)) -> SinkEdids<'_> {
         let bus = data.and_then(|d| d.bus_path.as_deref());
-        let mut best: Option<(&DrmConnector, Edid, bool)> = None;
-        for c in &self.res.drm {
-            if c.status.as_deref() != Some("connected") || c.edid.is_empty() {
-                continue;
-            }
-            let Ok(e) = parse_edid(&c.edid) else { continue };
-            if (e.manufacturer_id.swap_bytes(), e.product_code) != ids {
-                continue;
-            }
-            let slot =
-                matches!((bus, c.bus_path.as_deref()), (Some(a), Some(b)) if same_slot(a, b));
-            if best.as_ref().is_none_or(|(_, _, s)| !*s && slot) {
-                best = Some((c, e, slot));
-            }
+        let same_gpu = |c: &DrmConnector| matches!((bus, c.bus_path.as_deref()), (Some(a), Some(b)) if same_slot(a, b));
+        let mut found: Vec<(&DrmConnector, Edid)> = self
+            .res
+            .drm
+            .iter()
+            .filter(|c| c.status.as_deref() == Some("connected") && !c.edid.is_empty())
+            .filter_map(|c| Some((c, parse_edid(&c.edid).ok()?)))
+            .filter(|(_, e)| (e.manufacturer_id.swap_bytes(), e.product_code) == ids)
+            .collect();
+        if found.iter().any(|(c, _)| same_gpu(c)) {
+            found.retain(|(c, _)| same_gpu(c));
         }
-        best.map(|(c, e, _)| (c, e))
+        let edids = SinkEdids(found);
+        // One display on two connectors (a tiled monitor) has one serial: either connector will do.
+        if edids.agreed(|c, _| edid_serial(&c.edid)).flatten().is_some() {
+            SinkEdids(edids.0.into_iter().take(1).collect())
+        } else {
+            edids
+        }
     }
 
     /// The sink chain of an HDMI/DP PCM.
@@ -378,23 +431,18 @@ impl Ctx<'_> {
             }
         };
         let (mfg, product, eld_name) = eld.ids();
-        let edid = self.edid_for(data, (mfg, product));
+        let edids = self.edids_for(data, (mfg, product));
         let p_eld = prov(layer, eld_src.clone(), self.now);
-        let p_edid = edid.as_ref().map(|(c, _)| {
-            prov(
-                layer,
-                Source::file(format!("/sys/class/drm/{}/edid", c.name)),
-                self.now,
-            )
-        });
+        let ambiguous = edids.ambiguous();
+        let p_edid = edids.source().map(|s| prov(layer, s, self.now));
 
         // Identity.
         let pnp = pnp_id(mfg.swap_bytes());
-        let model = edid
-            .as_ref()
-            .and_then(|(_, e)| e.name.clone())
+        let model = edids
+            .agreed(|_, e| e.name.clone())
+            .flatten()
             .or(eld_name.clone());
-        let serial = edid.as_ref().and_then(|(c, _)| edid_serial(&c.edid));
+        let serial = edids.only().and_then(|c| edid_serial(&c.edid));
         let id_src = p_edid.clone().unwrap_or_else(|| p_eld.clone());
         let sink_key = match (&pnp, &serial) {
             (Some(m), Some(s)) => format!(
@@ -429,31 +477,40 @@ impl Ctx<'_> {
                 sink_key,
                 prov(
                     layer,
-                    Source::derived("manufacturer, product and serial"),
+                    match &ambiguous {
+                        Some(why) => {
+                            Source::derived(format!("manufacturer and product, no serial: {why}"))
+                        }
+                        None => Source::derived("manufacturer, product and serial"),
+                    },
                     self.now,
                 ),
             ),
         };
 
         // Audio descriptors: raw ELD, else EDID, else ELD text.
-        let (sads, sads_src): (Vec<CodecCapability>, _) = match (&eld, &edid) {
+        let edid_sads = edids.agreed(|_, e| {
+            e.sads()
+                .map(Sad::to_capability)
+                .collect::<Vec<CodecCapability>>()
+        });
+        let (sads, sads_src): (Vec<CodecCapability>, _) = match (&eld, edid_sads) {
             (EldSrc::Raw(e), _) => (
                 e.sads.iter().map(Sad::to_capability).collect(),
                 p_eld.clone(),
             ),
-            (EldSrc::Text(_), Some((_, e))) => (
-                e.sads().map(Sad::to_capability).collect(),
-                p_edid.clone().unwrap_or_else(|| p_eld.clone()),
-            ),
+            (EldSrc::Text(_), Some(sads)) => {
+                (sads, p_edid.clone().unwrap_or_else(|| p_eld.clone()))
+            }
             (EldSrc::Text(t), None) => {
                 (t.sads.iter().map(text_capability).collect(), p_eld.clone())
             }
         };
         let spk_mask: Option<u16> = match &eld {
             EldSrc::Raw(e) => Some(u16::from(e.speaker_allocation)),
-            EldSrc::Text(t) => edid
-                .as_ref()
-                .and_then(|(_, e)| e.speaker_allocation())
+            EldSrc::Text(t) => edids
+                .agreed(|_, e| e.speaker_allocation())
+                .flatten()
                 .map(|b| u16::from(b[0]) | (u16::from(b[1]) << 8))
                 .or(t.speakers),
         };
@@ -473,38 +530,58 @@ impl Ctx<'_> {
                 .to_ascii_lowercase()
                 .replace("dp", "displayport"),
         };
-        let link = edid.as_ref().map(|(c, e)| {
-            let c_name = &c.name;
-            let h = e.hdmi();
-            let lat = |l: Option<&Latency>| match l {
-                Some(Latency::Ms(v)) => Some(*v),
-                _ => None,
-            };
+        let lat = |l: Option<&Latency>| match l {
+            Some(Latency::Ms(v)) => Some(*v),
+            _ => None,
+        };
+        let link = p_edid.clone().map(|p| {
             Value::measured(
                 HdmiLink {
-                    connector: Some(c_name.clone()),
+                    connector: edids.only().map(|c| c.name.clone()),
                     connection: Some(conn.clone()),
-                    physical_address: h.map(|h| h.physical_address),
-                    max_tmds_mhz: e
-                        .hdmi_forum()
-                        .map(|f| u32::from(f.max_tmds_mhz))
-                        .filter(|v| *v > 0)
-                        .or_else(|| h.and_then(|h| h.max_tmds_mhz).map(u32::from)),
-                    max_frl_gbps: e.hdmi_forum().and_then(|f| f.max_frl_gbps()),
-                    audio_latency_ms: lat(h.and_then(|h| h.audio_latency_ms.as_ref())),
-                    video_latency_ms: lat(h.and_then(|h| h.video_latency_ms.as_ref())),
-                    supports_ai: h.map(|h| h.supports_ai),
+                    physical_address: edids
+                        .agreed(|_, e| e.hdmi().map(|h| h.physical_address))
+                        .flatten(),
+                    max_tmds_mhz: edids
+                        .agreed(|_, e| {
+                            e.hdmi_forum()
+                                .map(|f| u32::from(f.max_tmds_mhz))
+                                .filter(|v| *v > 0)
+                                .or_else(|| e.hdmi().and_then(|h| h.max_tmds_mhz).map(u32::from))
+                        })
+                        .flatten(),
+                    max_frl_gbps: edids
+                        .agreed(|_, e| e.hdmi_forum().and_then(|f| f.max_frl_gbps()))
+                        .flatten(),
+                    audio_latency_ms: edids
+                        .agreed(|_, e| lat(e.hdmi().and_then(|h| h.audio_latency_ms.as_ref())))
+                        .flatten(),
+                    video_latency_ms: edids
+                        .agreed(|_, e| lat(e.hdmi().and_then(|h| h.video_latency_ms.as_ref())))
+                        .flatten(),
+                    supports_ai: edids
+                        .agreed(|_, e| e.hdmi().map(|h| h.supports_ai))
+                        .flatten(),
                 },
-                p_edid.clone().unwrap_or_else(|| p_eld.clone()),
+                p,
             )
         });
 
-        // CEC.
+        // CEC. Two displays of one model usually share a physical address, so it can't pick the bus.
         let phys = link
             .as_ref()
             .and_then(|l| l.known())
             .and_then(|l| l.physical_address);
-        let (cec, downstream) = self.cec_for(phys);
+        let (cec, downstream) = match &ambiguous {
+            Some(why) if self.res.cec.is_some() => (
+                Some(Value::unknown(
+                    UnknownReason::NotExposed,
+                    Some(why.clone()),
+                )),
+                Value::unknown(UnknownReason::NotExposed, Some(why.clone())),
+            ),
+            _ => self.cec_for(phys),
+        };
 
         // Quirks: the sink itself and whatever CEC found behind it.
         let mut quirks: Vec<AppliedQuirk> = vec![];
@@ -641,7 +718,7 @@ impl Ctx<'_> {
             cec,
             quirks,
         };
-        let correlation = edid.as_ref().map(|(c, _)| CorrelationKey {
+        let correlation = edids.only().map(|c| CorrelationKey {
             id: CorrelationId::DrmConnector {
                 name: c.name.clone(),
             },
