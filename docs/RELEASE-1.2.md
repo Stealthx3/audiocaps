@@ -80,16 +80,18 @@ Other limits, all stated in WINDOWS.md:
 Set on 31 Dec 2026, replacing the plan of tagging the build of 25 Dec with only the zbus fix: with 1.1.4 out, that
 would have taken 1.1.4's fixes away from anyone updating to 1.2.0.
 
-1. `release/1.2.x` was cut from `main` at 2223443. It moves forward to c4b72e7, the merge commit of audiocaps#55, the
-   last change before the tag: USB serials inside device names leave Linux captures. Nothing else lands on `main` before
-   that. (#53 took the build machine's path out of the Windows files.)
+1. The tag goes on `main`, on the merge commit of the pull request that wrote this step. Since c4b72e7, only two source
+   files of the command-line tool changed (`capture.rs`, `redact.rs`: digit-only USB serials in Linux captures);
+   the rest is scripts, CI, test data and documents. Nothing else lands on `main` before the tag, or the tag goes on
+   that commit all the same. `release/1.2.x` stays at c4b72e7: `release.yml` takes packages only from a CI run on
+   `main`, so a commit made on the branch can't be released.
 2. Both packages are the artifacts of that commit's CI run on `main`, built and checked by `package-windows.ps1`
    (Windows, MSVC) and `build-portable.sh` with `package-release.sh` (Linux, Ubuntu 24.04 container). Nothing is
    rebuilt: MSVC builds aren't byte-for-byte reproducible. The run's last job reads everything in both files with
    `icesuite pii archive` and fails on personal data, a home directory or a file it can't read.
-3. The Windows files of that run go into the maintainer's test bundle, so the test runs on the files that ship.
-4. After the test, the tag `v1.2.0` goes on **that same commit**, not on a later one: `release.yml` takes the packages
-   from the tagged commit's CI run on `main`, and a commit made on the branch has none. A fix found by the test
-   means a new commit on `main` or a changed workflow, a new bundle and a new test.
+3. The maintainer's hardware test runs on the Windows files of c4b72e7. It covers devices, formats and HDMI, which are
+   the same code in the released commit. The files that ship come from a later build, and the notes must say so (step 5).
+4. Before the tag, on the released commit: the Linux gates of the table above, and in the Windows 11 guest one
+   `capture`, imported and replayed. A fix found by the hardware test means a new commit on `main`.
 5. Pushing the tag publishes the release with `docs/release-notes/v1.2.0.md`. If the test covered real HDMI
-   equipment, the "Not tested yet" section is corrected on the release page.
+   equipment, the "Not tested yet" section is corrected on the release page, and names the build the test ran on (c4b72e7).
