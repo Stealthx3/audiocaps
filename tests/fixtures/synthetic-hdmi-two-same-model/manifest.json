@@ -1,0 +1,51 @@
+{
+  "format": 2,
+  "tool_version": "0.1.0",
+  "captured_at_ms": 1794600000000,
+  "sandbox": {
+    "snap": false,
+    "flatpak": false
+  },
+  "file_count": 10,
+  "commands": [
+    {
+      "name": "alsa",
+      "argv": [
+        "synthetic"
+      ],
+      "exit_code": 0,
+      "output_file": "alsa.json"
+    },
+    {
+      "name": "cec",
+      "argv": [],
+      "skipped": "not requested (cec opt-in)"
+    },
+    {
+      "name": "pw-dump",
+      "argv": [],
+      "skipped": "pw-dump not installed"
+    },
+    {
+      "name": "pactl-info",
+      "argv": [],
+      "skipped": "pactl not installed"
+    },
+    {
+      "name": "bluez",
+      "argv": [],
+      "skipped": "org.bluez not running; not activating it"
+    },
+    {
+      "name": "jack",
+      "argv": [],
+      "skipped": "no JACK server running; not starting one"
+    }
+  ],
+  "redaction": [
+    "synthetic fixture written by hand; the EDIDs are the HTPC capture's with made-up serials 1001 and 1002"
+  ],
+  "notes": [
+    "Hand-written: two TVs of one model on one GPU, with different serials. Each PCM has the same ELD, so nothing tells which TV it plays on."
+  ]
+}
