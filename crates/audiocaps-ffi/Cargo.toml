@@ -13,6 +13,12 @@ publish.workspace = true
 name = "audiocaps"
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = ["soname"]
+# Sets the soname libaudiocaps.so.1 on Linux. A library that links this crate into its own cdylib
+# (IceCaps) turns it off (`default-features = false`), as Cargo would otherwise pass the soname on to it.
+soname = []
+
 [dependencies]
 audiocaps-model.workspace = true
 audiocaps-backends.workspace = true

@@ -28,6 +28,10 @@ reports the same number as `AC_ABI_VERSION` in the header. The library is LGPL-2
 linking it dynamically and shipping it unmodified (or with your changes published) is fine for
 closed-source apps.
 
+A library that links `audiocaps-ffi` into its own shared library (as IceCaps does) depends on it with
+`default-features = false`: the default `soname` feature sets `libaudiocaps.so.1` as the soname, and
+Cargo passes that link argument on to every cdylib that links the crate. A normal build is unchanged.
+
 ## The model in five calls
 
 ```c
