@@ -8,12 +8,14 @@ within v1).
 
 ## [Unreleased]
 
-### Changed
+### Added
 
-- The examples gate (`scripts/gate-examples.sh`) fails when the .NET compiler (mcs/mono) or valgrind is
-  missing, as InputCaps' does, instead of printing "SKIPPED" or running without the leak check and passing
-  (refinement C-10). `AC_GATE_SKIP="dotnet valgrind"` skips them on purpose, and the last line counts the
-  skips. `scripts/provision.sh` installs both.
+- `ac_version()`: the library's own version as a static string (refinement C-02, as DisplayCaps'
+  `dc_version()` and InputCaps' `inc_version()`). Additive; look it up optionally.
+- A default `soname` feature on `audiocaps-ffi`. The soname `libaudiocaps.so.1` is set only with it, and
+  only for Linux targets, so a library that links the crate into its own cdylib (IceCaps) can turn it off
+  with `default-features = false` instead of stripping the link argument (refinement C-01). A normal build
+  is byte-for-byte the same soname.
 
 ## [1.1.3] - 2026-12-24
 
