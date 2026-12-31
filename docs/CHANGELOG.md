@@ -8,17 +8,14 @@ within v1).
 
 ## [Unreleased]
 
-### Fixed
+### Added
 
-- `SANDBOX_PERMISSION_MISSING` fires only when a *required* permission or plug is missing, as in
-  DisplayCaps and InputCaps, and names only those (refinement C-03). A Flatpak with
-  `--socket=pulseaudio` no longer gets the warning for the optional PipeWire socket and BlueZ name;
-  optional ones stay listed in `environment.sandbox`. New rule facts: `g.sandbox.required_missing` and
-  `g.sandbox.required_fixes`; `g.sandbox.missing` and `g.sandbox.fixes` are unchanged.
-- In a parallel-installed snap, the `snap connect` fix names the instance (`SNAP_INSTANCE_NAME`, then
-  `SNAP_NAME`) (refinement C-07).
-- A `/.flatpak-info` that exists but can't be read makes the sandbox unknown (`read_error`) instead of
-  "not sandboxed" (refinement C-07).
+- `ac_version()`: the library's own version as a static string (refinement C-02, as DisplayCaps'
+  `dc_version()` and InputCaps' `inc_version()`). Additive; look it up optionally.
+- A default `soname` feature on `audiocaps-ffi`. The soname `libaudiocaps.so.1` is set only with it, and
+  only for Linux targets, so a library that links the crate into its own cdylib (IceCaps) can turn it off
+  with `default-features = false` instead of stripping the link argument (refinement C-01). A normal build
+  is byte-for-byte the same soname.
 
 ## [1.1.3] - 2026-12-24
 
