@@ -19,6 +19,17 @@ within v1).
 - zbus 6.10 or later (RUSTSEC-2026-0740); zruntime's `helper` feature is declared; the crates shared with
   IceCaps are at its versions (refinement C-11; also in 1.1.4).
 - `ac_version()` is also in 1.1.4.
+- The examples gate fails when the .NET compiler or valgrind is missing, or when the C# example doesn't
+  compile. `AC_GATE_SKIP` skips a missing tool on purpose (refinement C-10; also in 1.1.4).
+
+### Fixed
+
+- `SANDBOX_PERMISSION_MISSING` fires only when a *required* permission or plug is missing, and names only
+  those (refinement C-03; also in 1.1.4). Optional ones stay listed in `environment.sandbox`. New rule facts:
+  `g.sandbox.required_missing` and `g.sandbox.required_fixes`.
+- In a parallel-installed snap, the `snap connect` fix names the instance. A `/.flatpak-info` that exists but
+  can't be read makes the sandbox unknown (`read_error`) (refinement C-07; also in 1.1.4).
+- The reserved HDMI latency values 252 to 254 read as "not given" (refinement C-06; also in 1.1.4).
 
 ## [1.2.0] - 2026-12-30
 
