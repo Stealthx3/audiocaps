@@ -80,10 +80,13 @@ Other limits, all stated in WINDOWS.md:
 Set on 31 Dec 2026, replacing the plan of tagging the build of 25 Dec with only the zbus fix: with 1.1.4 out, that
 would have taken 1.1.4's fixes away from anyone updating to 1.2.0.
 
-1. `release/1.2.x` is cut from `main` at the commit that adds this section, before any tier-2 work lands on `main`.
+1. `release/1.2.x` was cut from `main` at 2223443. It moves forward to the merge commit of audiocaps#53, which takes the
+   build machine's path out of the Windows files and numbers serials in captures. No tier-2 work lands on `main`
+   before that.
 2. Both packages are the artifacts of that commit's CI run on `main`, built and checked by `package-windows.ps1`
    (Windows, MSVC) and `build-portable.sh` with `package-release.sh` (Linux, Ubuntu 24.04 container). Nothing is
-   rebuilt: MSVC builds aren't byte-for-byte reproducible.
+   rebuilt: MSVC builds aren't byte-for-byte reproducible. The run's last job reads everything in both files with
+   `icesuite pii archive` and fails on personal data, a home directory or a file it can't read.
 3. The Windows files of that run go into the maintainer's test bundle, so the test runs on the files that ship.
 4. After the test, the tag `v1.2.0` goes on **that same commit**, not on a later one: `release.yml` takes the packages
    from the tagged commit's CI run on `main`, and a commit made on the branch has none. A fix found by the test
