@@ -8,6 +8,11 @@ within v1).
 
 ## [Unreleased]
 
+### Changed
+
+- `scripts/check-passive.sh` fails with a message when its command is missing, fails or opens no file. A missing
+  command already stopped it, but silently.
+
 ## [1.2.0]
 
 AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive). On Linux it has every fix of 1.1.4
