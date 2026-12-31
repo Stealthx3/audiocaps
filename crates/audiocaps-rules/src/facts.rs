@@ -207,7 +207,7 @@ fn required_gaps(sb: &Sandbox) -> Vec<&PermissionGap> {
         Sandbox::Flatpak { missing, .. } | Sandbox::Snap { missing, .. } => {
             missing.iter().filter(|g| g.required).collect()
         }
-        Sandbox::None => vec![],
+        Sandbox::None | Sandbox::AppContainer => vec![],
     }
 }
 
