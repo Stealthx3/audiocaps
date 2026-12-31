@@ -322,6 +322,15 @@ fn alsa_dump(st: &mut Staging) -> CapturedCommand {
     rec
 }
 
+/// A record as redacted JSON. Its strings are redacted, not its printed text: a number stays a number.
+fn redacted(st: &Staging, record: &impl serde::Serialize) -> String {
+    let mut v = serde_json::to_value(record).unwrap_or_default();
+    st.redactor.json(&mut v);
+    let mut s = serde_json::to_string_pretty(&v).unwrap_or_default();
+    s.push('\n');
+    s
+}
+
 /// Runs the CEC reader when the user opted in.
 fn cec_dump(st: &mut Staging, opted_in: bool) -> CapturedCommand {
     use audiocaps_backends::cec;
@@ -338,10 +347,8 @@ fn cec_dump(st: &mut Staging, opted_in: bool) -> CapturedCommand {
     }
     match cec::read_live() {
         Ok(d) => {
-            let mut s = serde_json::to_string_pretty(&d).unwrap_or_default();
-            s.push('\n');
             let file = format!("{}.json", cec::CAPTURE_NAME);
-            if fs::write(st.dir.join("commands").join(&file), st.redactor.text(&s)).is_ok() {
+            if fs::write(st.dir.join("commands").join(&file), redacted(st, &d)).is_ok() {
                 rec.exit_code = Some(0);
                 rec.output_file = Some(file);
             }
@@ -363,10 +370,8 @@ fn jack_dump(st: &mut Staging) -> CapturedCommand {
     };
     match jack::read_live() {
         Ok(d) => {
-            let mut s = serde_json::to_string_pretty(&d).unwrap_or_default();
-            s.push('\n');
             let file = format!("{}.json", jack::CAPTURE_NAME);
-            if fs::write(st.dir.join("commands").join(&file), st.redactor.text(&s)).is_ok() {
+            if fs::write(st.dir.join("commands").join(&file), redacted(st, &d)).is_ok() {
                 rec.exit_code = Some(0);
                 rec.output_file = Some(file);
             }

@@ -35,6 +35,14 @@ static USB_NAME: LazyLock<Regex> =
 static NAMED_SERIAL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#""device\.serial":\s*"([^"]+_)redacted-serial-[0-9]+""#).expect("regex")
 });
+/// A key that holds a serial, and its value, in JSON text: a string, or what pw-dump writes without quotes
+/// because it looks like a number (`20080411`, but also `0001234567`, which no JSON parser takes).
+static SERIAL_FIELD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"(?i)"([a-z0-9_.-]*serial[a-z0-9_.-]*)"\s*:\s*("(?:[^"\\]|\\.)*"|[0-9][0-9a-z.+-]*)"#,
+    )
+    .expect("regex")
+});
 /// A USB port as names hold it: `0000:07:00.1`, `0_2.1.4_1.0`.
 static PORT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)^(?:[0-9a-f]{4}[:_][0-9a-f]{2}[:_][0-9a-f]{2}\.[0-7]|[0-9]+[:_][0-9.]+[:_])")
@@ -114,6 +122,11 @@ fn replace_whole(s: &str, what: &str, with: &str) -> String {
     }
     out.push_str(&s[last..]);
     out
+}
+
+/// Whether an unquoted value under a serial's key is one: not PipeWire's own counter, and 0 is none.
+fn is_serial_number(key: &str, value: &str) -> bool {
+    !key.eq_ignore_ascii_case("object.serial") && !value.chars().all(|c| c == '0' || c == '.')
 }
 
 /// Whether a serial can be nothing else, wherever it stands. Not a short one, one without a digit, one
@@ -228,7 +241,7 @@ impl Redactor {
     /// The placeholder for one serial: the same number for the same serial within one capture. A
     /// hash would be the same in every capture and link them.
     fn serial(&self, s: &str) -> String {
-        if s.trim().is_empty() || (self.keep_pseudo && s.contains("redacted-serial-")) {
+        if s.trim().is_empty() || s.contains("redacted-serial-") {
             return s.to_string();
         }
         let mut seen = self.serials.lock().unwrap_or_else(|e| e.into_inner());
@@ -350,13 +363,39 @@ impl Redactor {
         out
     }
 
+    /// The value of a serial's key: PipeWire's `device.serial` is udev's whole name for the device, or just
+    /// the serial.
+    fn serial_value(&self, s: &str) -> String {
+        match self.usb_device(s) {
+            Some((n, clean)) if n == s.len() => self.macs(&clean),
+            _ => self.serial(s),
+        }
+    }
+
+    /// Redacts the values of serials' keys in JSON text that no parser took.
+    fn serial_fields(&self, s: &str) -> String {
+        SERIAL_FIELD
+            .replace_all(s, |c: &regex::Captures<'_>| {
+                let (all, key, value) = (&c[0], &c[1], &c[2]);
+                let head = &all[..all.len() - value.len()];
+                match value.strip_prefix('"').and_then(|v| v.strip_suffix('"')) {
+                    Some(v) => format!("{head}\"{}\"", self.serial_value(v)),
+                    None if is_serial_number(key, value) => {
+                        format!("{head}\"{}\"", self.serial(value))
+                    }
+                    None => all.to_string(),
+                }
+            })
+            .into_owned()
+    }
+
     /// What a finished text still holds that must not leave this machine: the kinds, never the things.
     pub fn left(&self, text: &str) -> Vec<String> {
         let mut kinds: Vec<String> = leaks(text)
             .iter()
             .map(|l| l.split(' ').next().unwrap_or("something").to_string())
             .collect();
-        if self.usb_serials(text) != text {
+        if self.usb_serials(text) != text || self.serial_fields(text) != text {
             kinds.push("serial".into());
         }
         kinds.sort();
@@ -366,7 +405,7 @@ impl Redactor {
 
     /// Redacts free text.
     pub fn text(&self, s: &str) -> String {
-        let mut out = self.macs(&self.usb_serials(s));
+        let mut out = self.macs(&self.usb_serials(&self.serial_fields(s)));
         out = IPV4
             .replace_all(&out, |c: &regex::Captures<'_>| match &c[0] {
                 "127.0.0.1" | "0.0.0.0" => c[0].to_string(),
@@ -418,11 +457,17 @@ impl Redactor {
         if kl.contains("serial")
             && let Json::String(s) = val
         {
-            // PipeWire's `device.serial` is udev's whole name for the device, or just the serial.
-            *s = match self.usb_device(s) {
-                Some((n, clean)) if n == s.len() => self.macs(&clean),
-                _ => self.serial(s),
-            };
+            *s = self.serial_value(s);
+            return;
+        }
+        // pw-dump writes a value that looks like a number without quotes.
+        if kl.contains("serial")
+            && let Json::Number(n) = val
+        {
+            let n = n.to_string();
+            if is_serial_number(k, &n) {
+                *val = Json::String(self.serial(&n));
+            }
             return;
         }
         if kl.contains("machine-id")
@@ -478,6 +523,12 @@ pub fn leaks(text: &str) -> Vec<String> {
             .map(|m| m.as_str())
             .filter(|m| *m != "127.0.0.1" && *m != "0.0.0.0")
             .map(|m| format!("ipv4 {m}")),
+    );
+    out.extend(
+        SERIAL_FIELD
+            .captures_iter(text)
+            .filter(|c| !c[2].starts_with('"') && is_serial_number(&c[1], &c[2]))
+            .map(|c| format!("serial in {}", &c[1])),
     );
     // Where `device.serial` was redacted, every name of that device must be.
     for c in NAMED_SERIAL.captures_iter(text) {
@@ -693,6 +744,67 @@ mod tests {
         let plain = r.text("rates: 44100 192000, version 198.51.100.1, ver 192.0.2.4\n");
         assert!(plain.contains(" 192000,"));
         assert!(r.left(&plain).is_empty());
+    }
+
+    /// pw-dump writes a serial of digits as a number.
+    #[test]
+    fn a_serial_written_as_a_number_is_redacted() {
+        for serial in [
+            "7",
+            "48000",
+            "20080411",
+            "200901010001",
+            "12345678901234567890123",
+        ] {
+            let mut r = Redactor::default();
+            r.learn_usb(&[("Demo".into(), "Cam".into(), serial.into())]);
+            let raw = format!(
+                r#"{{"device.serial": {serial}, "object.serial": 291, "usb.Serial_Number": 0, "rate": 48000, "device.name": "alsa_card.usb-Demo_Cam_{serial}-02"}}"#
+            );
+            assert_eq!(leaks(&raw), ["serial in device.serial"], "{raw}");
+            assert!(!r.left(&raw).is_empty());
+            let mut v: Json = serde_json::from_str(&raw).unwrap();
+            r.json(&mut v);
+            assert!(
+                v["device.serial"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("redacted-serial-"),
+                "{v}"
+            );
+            assert_eq!(v["object.serial"], 291);
+            assert_eq!(v["usb.Serial_Number"], 0);
+            assert_eq!(v["rate"], 48000);
+            let done = serde_json::to_string_pretty(&v).unwrap();
+            assert!(r.left(&done).is_empty(), "{:?}\n{done}", r.left(&done));
+            assert!(!done.contains(&format!("_{serial}-")), "{done}");
+        }
+    }
+
+    /// Leading zeros, or an exponent too large, make pw-dump's output something no parser takes: the
+    /// capture keeps it as text, with the same rules.
+    #[test]
+    fn serials_in_output_that_is_not_json_are_redacted() {
+        for serial in ["0001234567", "12E4567", "00"] {
+            let mut r = Redactor::default();
+            r.learn_usb(&[("Demo".into(), "Cam".into(), serial.into())]);
+            let raw = format!(
+                "\"device.serial\": {serial},\n\"object.serial\": 58,\n\"x.serial\": \"AB-1\",\n\"device.name\": \"alsa_card.usb-Demo_Cam_{serial}-02\"\n"
+            );
+            assert!(serde_json::from_str::<Json>(&format!("{{{raw}}}")).is_err());
+            let done = r.text(&raw);
+            assert!(done.contains("\"object.serial\": 58,"), "{done}");
+            assert!(
+                !done.contains("AB-1") && !done.contains(&format!("_{serial}-")),
+                "{done}"
+            );
+            assert!(serial == "00" || !done.contains(serial), "{done}");
+            assert!(r.left(&done).is_empty(), "{:?}\n{done}", r.left(&done));
+        }
+        // A device without a serial keeps its name there too.
+        let r = desk();
+        let plain = r#""device.serial": "Plain_Speaker_1","#;
+        assert_eq!(r.text(plain), plain);
     }
 
     /// Every recorded machine, redacted as a capture is, passes the last check.
