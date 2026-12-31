@@ -279,7 +279,7 @@ impl Sources {
             return;
         }
         self.next_retry = Instant::now() + Duration::from_secs(1);
-        let snap = std::env::var_os("SNAP_NAME").is_some();
+        let snap = crate::sandbox::snap_name().is_some();
         if self.pw.is_none()
             && !self.refused.0
             && let Ok(socket) = presence::pipewire(root)

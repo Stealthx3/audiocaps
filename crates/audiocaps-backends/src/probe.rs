@@ -1050,7 +1050,7 @@ impl<'a> ServerTask<'a> {
 /// A failed connection. In a strict snap the sockets are visible whatever the plugs, and
 /// AppArmor refuses the connection when the plug isn't connected: that's a permission gap.
 fn refused(kind: ServerKind, e: String) -> ServerResult {
-    let snap = std::env::var("SNAP_NAME").ok();
+    let snap = crate::sandbox::snap_name();
     // Not "Connection refused": that is a stale socket of a stopped server, not AppArmor.
     let denied = ["Creation failed", "Access denied", "Permission denied"]
         .iter()

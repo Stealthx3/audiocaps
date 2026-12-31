@@ -271,4 +271,5 @@ if (WaitForSingleObject(h, timeout_ms) == WAIT_OBJECT_0)
 The library runs entirely in your process. It has no daemon and no host service. What it can see
 depends on the permissions your package grants. See [packaging/](../packaging/) for Flatpak and
 Snap templates and what each permission unlocks. A layer the sandbox hides is reported as `unknown`
-with the reason `not_granted`, never as "unsupported", and a finding names the missing permission.
+with the reason `not_granted`, never as "unsupported". `environment.sandbox` lists every missing
+permission with its fix; a missing *required* one is also a finding (`SANDBOX_PERMISSION_MISSING`).

@@ -74,7 +74,8 @@ fn every_fixture_fires_exactly_what_it_should() {
     expect(
         "synthetic-flatpak-minimal",
         o(),
-        &[("SANDBOX_PERMISSION_MISSING", 1)],
+        // Only optional permissions are missing; they show in `environment.sandbox`.
+        &[],
     );
     expect(
         "synthetic-flatpak-no-audio",
