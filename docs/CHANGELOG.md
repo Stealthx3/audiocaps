@@ -8,6 +8,18 @@ within v1).
 
 ## [Unreleased]
 
+### Fixed
+
+- `SANDBOX_PERMISSION_MISSING` fires only when a *required* permission or plug is missing, as in
+  DisplayCaps and InputCaps, and names only those (refinement C-03). A Flatpak with
+  `--socket=pulseaudio` no longer gets the warning for the optional PipeWire socket and BlueZ name;
+  optional ones stay listed in `environment.sandbox`. New rule facts: `g.sandbox.required_missing` and
+  `g.sandbox.required_fixes`; `g.sandbox.missing` and `g.sandbox.fixes` are unchanged.
+- In a parallel-installed snap, the `snap connect` fix names the instance (`SNAP_INSTANCE_NAME`, then
+  `SNAP_NAME`) (refinement C-07).
+- A `/.flatpak-info` that exists but can't be read makes the sandbox unknown (`read_error`) instead of
+  "not sandboxed" (refinement C-07).
+
 ## [1.1.3] - 2026-12-24
 
 A fix for IceFin Player, within C ABI 1 and snapshot schema 1.8.0. Nothing else changes.

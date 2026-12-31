@@ -93,9 +93,19 @@ pub(crate) fn flatpak(info: &str) -> (Vec<String>, Vec<PermissionGap>) {
     (granted, missing)
 }
 
+/// The snap's name as `snap connect` wants it, or `None` outside a snap: `SNAP_INSTANCE_NAME`
+/// first, so a parallel install (`player_beta`) is named correctly, then `SNAP_NAME`.
+pub(crate) fn snap_name() -> Option<String> {
+    pick_snap_name(|k| std::env::var(k).ok())
+}
+
+fn pick_snap_name(get: impl Fn(&str) -> Option<String>) -> Option<String> {
+    get("SNAP_INSTANCE_NAME").or_else(|| get("SNAP_NAME"))
+}
+
 /// Inferred connected plugs and missing plugs of a Snap app.
 pub(crate) fn snap(root: &SystemRoot) -> (Vec<String>, Vec<PermissionGap>) {
-    let name = std::env::var("SNAP_NAME").unwrap_or_else(|_| "<snap>".into());
+    let name = snap_name().unwrap_or_else(|| "<snap>".into());
     let sock = |p: &str| crate::server::presence::find_socket(root, p).is_some();
     let fix = |plug: &str| format!("snap connect {name}:{plug}");
     let mut connected = vec![];
@@ -165,7 +175,7 @@ pub(crate) fn snap_bluez_gap() -> PermissionGap {
 
 /// The gap for a snap plug a backend was refused for.
 pub(crate) fn snap_gap(plug: &str, layers: Vec<LayerKind>, required: bool) -> PermissionGap {
-    let name = std::env::var("SNAP_NAME").unwrap_or_else(|_| "<snap>".into());
+    let name = snap_name().unwrap_or_else(|| "<snap>".into());
     PermissionGap {
         permission: plug.into(),
         layers,
@@ -177,6 +187,24 @@ pub(crate) fn snap_gap(plug: &str, layers: Vec<LayerKind>, required: bool) -> Pe
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_parallel_install_is_named_by_its_instance() {
+        let pick = |vars: &[(&str, &str)]| {
+            pick_snap_name(|k| {
+                vars.iter()
+                    .find(|(n, _)| *n == k)
+                    .map(|(_, v)| (*v).to_string())
+            })
+        };
+        let both = [
+            ("SNAP_NAME", "player"),
+            ("SNAP_INSTANCE_NAME", "player_beta"),
+        ];
+        assert_eq!(pick(&both).as_deref(), Some("player_beta"));
+        assert_eq!(pick(&both[..1]).as_deref(), Some("player"));
+        assert_eq!(pick(&[]), None);
+    }
 
     #[test]
     fn flatpak_minimal_and_full() {

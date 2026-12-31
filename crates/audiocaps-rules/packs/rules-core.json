@@ -910,16 +910,16 @@
       "severity": "warning",
       "hop": "application",
       "scope": "system",
-      "description": "A layer is hidden because a Flatpak permission or Snap plug is missing; names the exact fix.",
+      "description": "The app runs in a Flatpak or Snap that lacks a required permission or plug, which hides a layer; names the exact fix.",
       "when": {
-        "nonempty": "g.sandbox.missing"
+        "nonempty": "g.sandbox.required_missing"
       },
       "evidence": [
         "g.sandbox.kind",
-        "g.sandbox.missing"
+        "g.sandbox.required_missing"
       ],
       "hint": {
-        "generic": "The sandbox hides parts of the audio system ({g.sandbox.missing}): {g.sandbox.fixes}"
+        "generic": "The sandbox hides parts of the audio system ({g.sandbox.required_missing}): {g.sandbox.required_fixes}"
       }
     },
     {

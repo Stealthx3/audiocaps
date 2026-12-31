@@ -12,8 +12,8 @@ use serde_json::{Value as J, json};
 
 use audiocaps_model::{
     AccessPath, Availability, BluetoothCodec, CapabilitySet, Codec, CodecFlag, Confidence,
-    DeviceState, Endpoint, LayerDetail, LayerKind, Provenance, RateSet, SampleFormat, Sandbox,
-    Snapshot, SoundServer, Source, Transport, Value,
+    DeviceState, Endpoint, LayerDetail, LayerKind, PermissionGap, Provenance, RateSet, SampleFormat,
+    Sandbox, Snapshot, SoundServer, Source, Transport, Value,
 };
 
 /// One fact.
@@ -201,6 +201,16 @@ fn layer(e: &Endpoint, k: LayerKind) -> Option<&audiocaps_model::LayerCapabiliti
     e.layers.iter().find(|l| l.layer == k)
 }
 
+/// The missing permissions the library can't do without.
+fn required_gaps(sb: &Sandbox) -> Vec<&PermissionGap> {
+    match sb {
+        Sandbox::Flatpak { missing, .. } | Sandbox::Snap { missing, .. } => {
+            missing.iter().filter(|g| g.required).collect()
+        }
+        Sandbox::None => vec![],
+    }
+}
+
 /// System-wide facts.
 pub fn global(s: &Snapshot) -> Facts {
     let mut f = Facts::default();
@@ -227,6 +237,18 @@ pub fn global(s: &Snapshot) -> Facts {
                 json!(missing.iter().map(|g| &g.fix).collect::<Vec<_>>())
             }
             Sandbox::None => json!([]),
+        });
+        // Optional permissions stay in `environment.sandbox`; only required ones are a finding.
+        f.set_value("g.sandbox.required_missing", &env.sandbox, |sb| {
+            json!(
+                required_gaps(sb)
+                    .iter()
+                    .map(|g| &g.permission)
+                    .collect::<Vec<_>>()
+            )
+        });
+        f.set_value("g.sandbox.required_fixes", &env.sandbox, |sb| {
+            json!(required_gaps(sb).iter().map(|g| &g.fix).collect::<Vec<_>>())
         });
     }
     let read: Vec<&audiocaps_model::ServerState> = s
