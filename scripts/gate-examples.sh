@@ -35,9 +35,14 @@ c++ -std=c++17 -Wall -Wextra -Werror -Iinclude examples/cpp/probe.cpp -Ltarget/r
 echo '#include "audiocaps.h"' | cc -std=c99 -pedantic -Werror -Iinclude -x c -c - -o /dev/null
 echo '#include "audiocaps.h"' | c++ -std=c++11 -pedantic -Werror -Iinclude -x c++ -c - -o /dev/null
 say "C and C++ build (-Werror, header c99/c++11)" ok
+# A C# example that doesn't compile is a failure of its own: AC_GATE_SKIP covers a missing compiler only.
 have_cs=0
-if command -v mcs >/dev/null && command -v mono >/dev/null; then
-  mcs -nologo -out:"$out/probe-cs.exe" examples/dotnet/Probe.cs && have_cs=1
+if ! command -v mcs >/dev/null || ! command -v mono >/dev/null; then
+  missing dotnet "mcs/mono"
+elif mcs -nologo -out:"$out/probe-cs.exe" examples/dotnet/Probe.cs; then
+  have_cs=1
+else
+  say ".NET example" "FAIL (Probe.cs doesn't compile)"; fail=1
 fi
 
 export LD_LIBRARY_PATH="$PWD/target/release"
@@ -61,7 +66,6 @@ for fx in htpc synthetic-hdmi-desktop synthetic-snap-jack; do
   done
   say "$fx ($lines lines)" "identical: $langs"
 done
-[ "$have_cs" = 1 ] || missing dotnet "mcs/mono"
 
 # Errors come back through ac_last_error, not crashes.
 cat > "$out/errors.c" <<'C'
