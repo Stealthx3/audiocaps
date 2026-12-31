@@ -465,7 +465,10 @@ mod tests {
     #[test]
     fn a_fact_the_snapshot_lacks_reads_as_unknown() {
         let f = facts(json!({"a": 48000}));
-        assert_eq!(render("at {a} Hz over {b.c}.", &f), "at 48000 Hz over unknown.");
+        assert_eq!(
+            render("at {a} Hz over {b.c}.", &f),
+            "at 48000 Hz over unknown."
+        );
         assert_eq!(render("an open { stays", &f), "an open { stays");
     }
 }
