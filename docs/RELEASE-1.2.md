@@ -1,8 +1,9 @@
 # AudioCaps 1.2 — Windows (WS3)
 
-Status: **released on 30 Dec 2026** on the maintainer's yes of that day, with the two Windows fixes of the
-release review and the Visual C++ runtime built in. The real-HDMI checklist hasn't been run yet, and the
-release notes say so. The plan and design are in [WINDOWS.md](WINDOWS.md), and the tasks in
+Status: **not tagged yet** (31 Dec 2026). This page said "released on 30 Dec", but no tag or release was made. 1.2.0
+now also carries the 1.1.4 fixes, the two Windows fixes of the release review and the Visual C++ runtime built in.
+It is tagged as described under [How it is released](#how-it-is-released), after the maintainer's test on a
+Windows PC. The plan and design are in [WINDOWS.md](WINDOWS.md), and the tasks in
 [PLAN.md](PLAN.md) (Phase 11).
 
 ## What 1.2 adds
@@ -25,7 +26,7 @@ release notes say so. The plan and design are in [WINDOWS.md](WINDOWS.md), and t
   soname. On Windows the library is `audiocaps.dll`, with `audiocaps.lib` and the same header.
 - **Snapshot schema:** 1.9.0, additive. The new enum values appear only in snapshots taken on Windows.
   Linux goldens differ from v1.1.3 only in `schema_version`: 13 files, one line each.
-- **Linux behaviour:** unchanged. The Linux readers are behind `cfg(target_os = "linux")`, and the lab
+- **Linux behaviour:** as 1.1.4. The Linux readers are behind `cfg(target_os = "linux")`, and the lab
   gate and examples gate pass.
 
 ## The gate (11.9), as run on 25 Dec 2026
@@ -47,7 +48,7 @@ release notes say so. The plan and design are in [WINDOWS.md](WINDOWS.md), and t
 
 ## Changes after that gate (30 Dec 2026)
 
-The binaries of 25 Dec are not the ones released. After them:
+The binaries of 25 Dec are not the ones to release. After them:
 
 - Cached format answers are dropped on a device change in every app, not only one running a watch.
 - The sink key comes from one function on both systems; every vector of the shared EDID parity set gives the
@@ -57,6 +58,9 @@ The binaries of 25 Dec are not the ones released. After them:
 
 These were tested on GitHub's Windows and Linux runners (fmt, clippy, tests, both packages), not in the
 Win11 lab guest: the guest's passive check and watch check above were run on the build of 25 Dec.
+
+31 Dec: main also has the fixes of 1.1.4, with zbus past RUSTSEC-2026-0740 (Linux only) and the shared crates at
+IceCaps' versions. The Linux gates in the table ran before that.
 
 ## What the lab does not cover
 
@@ -71,11 +75,18 @@ Other limits, all stated in WINDOWS.md:
 - Active probes and the software codec check are `not_implemented` on Windows.
 - The binaries aren't code-signed.
 
-## How it was released
+## How it is released
 
-1. The release PR was merged to `main`.
-2. Both packages are the artifacts of the merge commit's CI run on `main`, built and checked by
-   `package-windows.ps1` (Windows, MSVC) and `build-portable.sh` with `package-release.sh` (Linux, Ubuntu 24.04
-   container). Nothing is rebuilt: MSVC builds aren't byte-for-byte reproducible.
-3. The tag `v1.2.0` is on that merge commit. Pushing it runs `.github/workflows/release.yml`, which takes the two
-   packages from that run, checks them and publishes the GitHub release with their `.sha256`.
+Set on 31 Dec 2026, replacing the plan of tagging the build of 25 Dec with only the zbus fix: with 1.1.4 out, that
+would have taken 1.1.4's fixes away from anyone updating to 1.2.0.
+
+1. `release/1.2.x` is cut from `main` at the commit that adds this section, before any tier-2 work lands on `main`.
+2. Both packages are the artifacts of that commit's CI run on `main`, built and checked by `package-windows.ps1`
+   (Windows, MSVC) and `build-portable.sh` with `package-release.sh` (Linux, Ubuntu 24.04 container). Nothing is
+   rebuilt: MSVC builds aren't byte-for-byte reproducible.
+3. The Windows files of that run go into the maintainer's test bundle, so the test runs on the files that ship.
+4. After the test, the tag `v1.2.0` goes on **that same commit**, not on a later one: `release.yml` takes the packages
+   from the tagged commit's CI run on `main`, and a commit made on the branch has none. A fix found by the test
+   means a new commit on `main` or a changed workflow, a new bundle and a new test.
+5. Pushing the tag publishes the release with `docs/release-notes/v1.2.0.md`. If the test covered real HDMI
+   equipment, the "Not tested yet" section is corrected on the release page.
