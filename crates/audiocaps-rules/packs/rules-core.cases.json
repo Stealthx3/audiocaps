@@ -806,14 +806,14 @@
       ]
     },
     {
-      "name": "flatpak without BlueZ",
+      "name": "flatpak without PulseAudio",
       "facts": {
         "g.sandbox.kind": "flatpak",
-        "g.sandbox.missing": [
-          "--system-talk-name=org.bluez"
+        "g.sandbox.required_missing": [
+          "--socket=pulseaudio"
         ],
-        "g.sandbox.fixes": [
-          "flatpak override --user --system-talk-name=org.bluez app"
+        "g.sandbox.required_fixes": [
+          "flatpak override --user --socket=pulseaudio app"
         ]
       },
       "fires": [
@@ -822,10 +822,28 @@
       "silent": []
     },
     {
+      "name": "flatpak without BlueZ, which is optional",
+      "facts": {
+        "g.sandbox.kind": "flatpak",
+        "g.sandbox.missing": [
+          "--system-talk-name=org.bluez"
+        ],
+        "g.sandbox.fixes": [
+          "flatpak override --user --system-talk-name=org.bluez app"
+        ],
+        "g.sandbox.required_missing": [],
+        "g.sandbox.required_fixes": []
+      },
+      "fires": [],
+      "silent": [
+        "SANDBOX_PERMISSION_MISSING"
+      ]
+    },
+    {
       "name": "flatpak with everything",
       "facts": {
         "g.sandbox.kind": "flatpak",
-        "g.sandbox.missing": []
+        "g.sandbox.required_missing": []
       },
       "fires": [],
       "silent": [
@@ -836,7 +854,7 @@
       "name": "not sandboxed",
       "facts": {
         "g.sandbox.kind": "none",
-        "g.sandbox.missing": []
+        "g.sandbox.required_missing": []
       },
       "fires": [],
       "silent": [

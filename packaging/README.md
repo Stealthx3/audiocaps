@@ -4,8 +4,9 @@
 AudioCaps runs entirely inside your app's process. It needs no host service, no daemon and no
 helper outside the sandbox. What it can see depends on the permissions your package grants. A
 missing permission never makes it fail. The layers it hides are reported as `unknown` with the
-reason `not_granted`, and the `SANDBOX_PERMISSION_MISSING` finding names the permission and the
-exact fix (`flatpak override …` or `snap connect …`).
+reason `not_granted`, and `environment.sandbox` lists each missing permission with its exact fix
+(`flatpak override …` or `snap connect …`). When a permission marked *required* below is missing, the
+`SANDBOX_PERMISSION_MISSING` finding names it and its fix too.
 
 - Flatpak: [`flatpak/finish-args.yml`](flatpak/finish-args.yml) (copy into your manifest) and a
   test app manifest, [`flatpak/io.github.stealthx3.AudioCapsProbe.yml`](flatpak/io.github.stealthx3.AudioCapsProbe.yml).
