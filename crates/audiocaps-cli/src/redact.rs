@@ -116,12 +116,14 @@ fn replace_whole(s: &str, what: &str, with: &str) -> String {
     out
 }
 
-/// Whether a serial can be nothing else, wherever it stands. Not a short one, one without a digit, or one
-/// character repeated; those are replaced only at the serial's place in a name.
+/// Whether a serial can be nothing else, wherever it stands. Not a short one, one without a digit, one
+/// character repeated, or one of digits only that could be any number (`20180512`); those are replaced
+/// only at the serial's place in a name and under keys that hold serials.
 fn distinctive(v: &str) -> bool {
     let first = v.chars().next();
     v.len() > 5
         && v.bytes().any(|b| b.is_ascii_digit())
+        && (v.len() >= 12 || !v.bytes().all(|b| b.is_ascii_digit()))
         && !v.chars().all(|c| Some(c) == first || c == '0')
         && !PCI.is_match(v)
 }
@@ -667,6 +669,83 @@ mod tests {
             "alsa_card.usb-Demo_Dock_00:00:5E:00:53:00-00 bluez_card.00_00_5E_00_53_00"
         );
         assert!(r.left(&t).is_empty(), "{:?}", r.left(&t));
+    }
+
+    /// A capture is refused when something is left, so nothing harmless may count as left.
+    #[test]
+    fn harmless_text_never_refuses_a_capture() {
+        let mut r = desk();
+        r.learn_usb(&[("Cheap".into(), "Webcam".into(), "192000".into())]);
+        let mut v = serde_json::json!({
+            "driver.version": "198.51.100.1", "fw": "192.0.2.4", "audio.rate": 192000, "latency": 192000.5,
+            "clock": [48000, 192000], "device.serial": "Cheap_Webcam_192000", "x.serial": "192000",
+            "device.name": "alsa_card.usb-Cheap_Webcam_192000-02", "path": "pci-0000:07:00.1-usb-0:4:1.0"
+        });
+        r.json(&mut v);
+        let text = serde_json::to_string_pretty(&v).unwrap();
+        assert!(r.left(&text).is_empty(), "{:?}\n{text}", r.left(&text));
+        assert_eq!(v["audio.rate"], 192000);
+        assert_eq!(v["x.serial"], "redacted-serial-1");
+        assert_eq!(
+            v["device.name"],
+            "alsa_card.usb-Cheap_Webcam_redacted-serial-1-02"
+        );
+        let plain = r.text("rates: 44100 192000, version 198.51.100.1, ver 192.0.2.4\n");
+        assert!(plain.contains(" 192000,"));
+        assert!(r.left(&plain).is_empty());
+    }
+
+    /// Every recorded machine, redacted as a capture is, passes the last check.
+    #[cfg(unix)]
+    #[test]
+    fn recorded_desktops_are_not_refused() {
+        fn files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(dir).unwrap().flatten() {
+                match e.file_type().unwrap() {
+                    t if t.is_dir() => files(&e.path(), out),
+                    t if t.is_file() => out.push(e.path()),
+                    _ => {}
+                }
+            }
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures");
+        let mut checked = 0;
+        for machine in [
+            "workstation",
+            "htpc",
+            "lab-pipewire",
+            "lab-pulseaudio",
+            "lab-usb-uac1",
+        ] {
+            let mut r = desk();
+            r.keep_pseudo = true;
+            let mut all = vec![];
+            files(&root.join(machine), &mut all);
+            for p in all {
+                let name = p.file_name().unwrap().to_str().unwrap().to_string();
+                if name == "edid" || name == "descriptors" {
+                    continue;
+                }
+                let Ok(t) = std::fs::read_to_string(&p) else {
+                    continue;
+                };
+                let done = match serde_json::from_str::<Json>(&t) {
+                    Ok(mut v) if name.ends_with(".json") => {
+                        r.json(&mut v);
+                        serde_json::to_string_pretty(&v).unwrap()
+                    }
+                    _ => r.text(&t),
+                };
+                assert!(
+                    r.left(&done).is_empty(),
+                    "{}: {:?}",
+                    p.display(),
+                    r.left(&done)
+                );
+                checked += 1;
+            }
+        }
+        assert!(checked > 200, "{checked} files");
     }
 
     /// The recorded desk with the serials it had: the redacted capture replays into the same devices.
