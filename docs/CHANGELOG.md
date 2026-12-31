@@ -8,20 +8,14 @@ within v1).
 
 ## [Unreleased]
 
-Every fix of 1.1.4 (below) is also here. On Windows nothing changes for two displays of one model: AudioCaps
-already left such a display unidentified there.
+## [1.2.0]
 
-### Changed
-
-- `scripts/gate-sandbox.sh check` fails when a run is missing; before, it passed with whatever runs existed.
-
-## [1.2.0] - 2026-12-30
-
-AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive), no change to Linux behaviour.
+AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive). On Linux it has every fix of 1.1.4
+(below) and no other change in behaviour.
 
 ### Added
 
-- `const char *ac_version(void)`: the library's own version string, for example `"1.2.0"`. It's static,
+- `const char *ac_version(void)` (also in 1.1.4): the library's own version string, for example `"1.2.0"`. It's static,
   so don't free it. It's a new symbol only, so ABI 1 stays and older callers are unaffected. Look it up
   optionally to tell apart releases that share ABI 1 and schema 1.8.0 (1.1.0–1.1.3). The C, C++, Python and
   .NET examples print it.
@@ -78,6 +72,12 @@ AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive), no chang
   waits on the watch's event handle and asks the WASAPI paths. `docs/consumers.md` gains a Windows
   section.
 - The library's soname is set on Linux targets only. MSVC used to warn about the flag.
+- Two connected displays of one model: nothing changes on Windows, where AudioCaps already left such a display
+  unidentified. The Linux fix is in 1.1.4.
+
+### Changed
+
+- `scripts/gate-sandbox.sh check` fails when a run is missing; before, it passed with whatever runs existed.
 
 ## [1.1.4] - 2026-12-31
 
