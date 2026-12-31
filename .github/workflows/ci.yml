@@ -35,6 +35,9 @@ jobs:
           sparse-checkout: |
             /*
             !*:*
+      # rustc writes the full path of each dependency's source into the binaries. Shorten the runner's home
+      # directory in them. This adds to .cargo/config.toml's flags (crt-static); RUSTFLAGS would replace them.
+      - run: Add-Content $env:GITHUB_ENV "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS=--remap-path-prefix=$env:USERPROFILE=\build"
       - run: rustup show active-toolchain
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -42,6 +45,16 @@ jobs:
       - run: cargo test --workspace --lib --bins --locked
       - run: cargo test --locked -p audiocaps-backends --test gaps --test wasapi_live --test windows
       - run: cargo build --release --locked -p audiocaps-cli -p audiocaps-ffi
+      # No home directory in either file, as ASCII or UTF-16.
+      - run: |
+          foreach ($f in 'audiocaps.exe', 'audiocaps.dll') {
+            $bytes = [IO.File]::ReadAllBytes("$PWD\target\release\$f")
+            $found = foreach ($e in [Text.Encoding]::GetEncoding(28591), [Text.Encoding]::Unicode) {
+              foreach ($skip in 0, 1) { [regex]::Matches($e.GetString($bytes, $skip, $bytes.Length - $skip), '(?i)[a-z]:[\\/]+users[\\/]+[\w.-]+') }
+            }
+            "$f`: $(@($found).Count) home directories"
+            if (@($found).Count) { @($found).Value | Sort-Object -Unique | Select-Object -First 5; exit 1 }
+          }
       # The Windows release zip, checked: CLI version, no Visual C++ runtime needed, the CLI alone from
       # Command Prompt and PowerShell, and the C example built with MSVC against the package and run on
       # the Windows fixtures. The artifact of the merge commit's run on main is the release zip.
@@ -96,3 +109,22 @@ jobs:
           path: |
             target/dist/*.tar.gz
             target/dist/*.tar.gz.sha256
+  release-files:
+    name: No personal data in the release files — required
+    needs: [windows, linux-package]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Stealthx3/icesuite-devkit
+          ref: 49d1d758e7fc47155e865c56beac890e61859acc # icesuite-devkit#50; the first release with `pii archive` replaces it
+          path: target/devkit
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: audiocaps-*
+          path: target/release-files
+          merge-multiple: true
+      # Unpacks both files and reads everything in them, compiled files too. Fails on a home directory and on
+      # anything it can't read. .pii-redaction.json's `allow` list applies.
+      - run: node target/devkit/bin/icesuite.mjs pii archive target/release-files/*.zip target/release-files/*.tar.gz

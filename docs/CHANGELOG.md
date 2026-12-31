@@ -77,6 +77,11 @@ AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive). On Linux
 
 ### Changed
 
+- `audiocaps capture` numbers serials per capture (`redacted-serial-1`, `-2` …) instead of hashing them. The hash was
+  the same in every capture, so two captures of one person could be linked. Live snapshots keep the hash, which joins
+  a device across apps and libraries. Old captures still import.
+- The Windows files hold no path of the machine that built them, and CI checks every release file with
+  `icesuite pii archive`.
 - `scripts/gate-sandbox.sh check` fails when a run is missing; before, it passed with whatever runs existed.
 
 ## [1.1.4] - 2026-12-31

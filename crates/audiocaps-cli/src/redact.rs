@@ -6,8 +6,8 @@
 //!   `00:00:5E:00:53:xx` (RFC 7042), numbered in order of first appearance within one capture
 //! - IPv4 addresses other than loopback and 0.0.0.0 → `redacted-ipv4`; IPv6 with `::` → `redacted-ipv6`
 //! - The host name and user name of the capturing machine → `redacted-host`, `redacted-user`
-//! - JSON keys containing `serial` → `redacted-serial-<hash>`; machine and session ids
-//!   (`machine-id`, `machine_id`, `session-id`, `session_id`) → `redacted`
+//! - JSON keys containing `serial` → `redacted-serial-N`, numbered in order of first appearance within
+//!   one capture, so two captures can't be linked by it; machine and session ids (`machine-id`, `machine_id`, `session-id`, `session_id`) → `redacted`
 //! - Bluetooth device names and aliases → `redacted-name`
 //! - EDID serial number fields (see `audiocaps_parse::edid`)
 
@@ -16,7 +16,6 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 use regex::Regex;
 use serde_json::Value as Json;
-use sha2::{Digest, Sha256};
 
 static MAC: LazyLock<Regex> = LazyLock::new(|| {
     // No \b: addresses often follow `_` (BlueZ `dev_AA_BB_…`), which is a word character.
@@ -65,6 +64,8 @@ pub struct Redactor {
     /// instead of hashing keeps one device stable within a capture without making it linkable
     /// across captures.
     seen: Arc<Mutex<HashMap<String, u8>>>,
+    /// Serials seen so far, numbered the same way.
+    serials: Arc<Mutex<HashMap<String, usize>>>,
 }
 
 fn word(s: &str) -> Option<Regex> {
@@ -72,17 +73,12 @@ fn word(s: &str) -> Option<Regex> {
     (s.len() >= 2).then(|| Regex::new(&format!(r"\b{}\b", regex::escape(s))).expect("regex"))
 }
 
-fn short_hash(s: &str) -> String {
-    let d = Sha256::digest(s.to_ascii_lowercase().as_bytes());
-    d.iter().take(4).map(|b| format!("{b:02x}")).collect()
-}
-
 /// The rules, one line each, for the manifest.
 pub const RULES: &[&str] = &[
     "MAC and Bluetooth addresses replaced by documentation addresses (00:00:5E:00:53:xx), numbered per capture",
     "IPv4 (except loopback) and IPv6 addresses replaced",
     "host name and user name of the capturing machine replaced",
-    "JSON values under keys containing 'serial' hashed; machine and session ids removed",
+    "JSON values under keys containing 'serial' replaced by redacted-serial-N, numbered per capture; machine and session ids removed",
     "Bluetooth device names and aliases replaced",
     "EDID numeric serial and serial descriptor cleared, checksum fixed",
     "DMI serials, product UUID and USB serial attributes are never collected",
@@ -96,6 +92,7 @@ impl Redactor {
             user: user.and_then(word),
             keep_pseudo: false,
             seen: Arc::default(),
+            serials: Arc::default(),
         }
     }
 
@@ -129,6 +126,18 @@ impl Redactor {
         }
         out.push_str(&s[last..]);
         out
+    }
+
+    /// The placeholder for one serial: the same number for the same serial within one capture. A
+    /// hash would be the same in every capture and link them.
+    fn serial(&self, s: &str) -> String {
+        if self.keep_pseudo && s.starts_with("redacted-serial-") {
+            return s.to_string();
+        }
+        let mut seen = self.serials.lock().unwrap_or_else(|e| e.into_inner());
+        let next = seen.len() + 1;
+        let n = *seen.entry(s.to_ascii_lowercase()).or_insert(next);
+        format!("redacted-serial-{n}")
     }
 
     /// Redacts free text.
@@ -185,7 +194,7 @@ impl Redactor {
         if kl.contains("serial")
             && let Json::String(s) = val
         {
-            *s = format!("redacted-serial-{}", short_hash(s));
+            *s = self.serial(s);
             return;
         }
         if kl.contains("machine-id")
@@ -303,6 +312,27 @@ mod tests {
             t,
             "raop redacted-ipv4 on redacted-host by redacted-user; lo 127.0.0.1; redacted-ipv6"
         );
+    }
+
+    #[test]
+    fn serials_are_numbered_per_capture() {
+        let doc = |a: &str, b: &str| serde_json::json!([{"device.serial": a}, {"x.Serial": b}, {"device.serial": a.to_lowercase()}]);
+        let run = |r: &Redactor, mut v: Json| {
+            r.json(&mut v);
+            v
+        };
+        let first = run(&Redactor::default(), doc("ABC123", "XYZ789"));
+        assert_eq!(
+            first,
+            doc("redacted-serial-1", "redacted-serial-2"),
+            "one device keeps its number within a capture"
+        );
+        // Another capture of the same device, seen second this time: nothing in common to link.
+        let second = run(&Redactor::default(), doc("XYZ789", "ABC123"));
+        assert_eq!(first, second);
+        // Importing a capture leaves its placeholders alone, older hashed ones too.
+        let old = doc("redacted-serial-333bef4f", "redacted-serial-2");
+        assert_eq!(run(&Redactor::for_redacted_fixture(), old.clone()), old);
     }
 
     #[test]
