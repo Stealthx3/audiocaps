@@ -14,12 +14,14 @@ fn cases() -> Vec<Case> {
 
 /// Facts a hint prints although its rule doesn't test them: they read as "unknown" when the snapshot lacks
 /// them, and the sentence must still make sense.
-const OPTIONAL: [(&str, &str); 5] = [
+const OPTIONAL: [(&str, &str); 7] = [
     ("RATE_CAPPED_BY_SERVER", "g.clock.allowed_rates"),
     ("CHANNELS_DOWNMIXED", "e.server.profile"),
     ("USB_BANDWIDTH_LIMITED", "e.usb.speed"),
     ("BT_BITRATE_LIMITED", "e.bt.available"),
+    ("BT_BITRATE_LIMITED", "e.bt.negotiated"),
     ("SANDBOX_PERMISSION_MISSING", "g.sandbox.required_fixes"),
+    ("SINK_CHANGED", "e.sink.key"),
 ];
 
 #[test]
