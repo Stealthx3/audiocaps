@@ -28,6 +28,10 @@ reports the same number as `AC_ABI_VERSION` in the header. The library is LGPL-2
 linking it dynamically and shipping it unmodified (or with your changes published) is fine for
 closed-source apps.
 
+A library that links `audiocaps-ffi` into its own shared library (as IceCaps does) depends on it with
+`default-features = false`: the default `soname` feature sets `libaudiocaps.so.1` as the soname, and
+Cargo passes that link argument on to every cdylib that links the crate. A normal build is unchanged.
+
 ## The model in five calls
 
 ```c
@@ -194,9 +198,9 @@ A 1.0 library ignores `carrier` and answers only whether the codec passes throug
 `ac_schema_version()` (1.8.0 or later) if your app needs the carrier answer.
 
 1.1.0 to 1.1.2 accept `carrier` too, but they can refuse a carrier the sink takes: cached PCM ranges
-could belong to another sink (fixed in 1.1.3). These releases share ABI 1 and schema 1.8.0. From 1.2,
+could belong to another sink (fixed in 1.1.3). These releases share ABI 1 and schema 1.8.0. From 1.1.4,
 `ac_version()` returns the library's own version, for example `"1.2.0"`. Look it up optionally, since
-older libraries don't have it, and treat a missing symbol as older than 1.2:
+older libraries don't have it, and treat a missing symbol as older than 1.1.4:
 
 ```c
 typedef const char *(*ac_version_fn)(void);

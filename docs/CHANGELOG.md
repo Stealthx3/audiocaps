@@ -8,6 +8,18 @@ within v1).
 
 ## [Unreleased]
 
+### Added
+
+- A default `soname` feature on `audiocaps-ffi`: the soname `libaudiocaps.so.1` is set only with it, and only
+  for Linux targets, so a library that links the crate into its own cdylib (IceCaps) turns it off with
+  `default-features = false` (refinement C-01; also in 1.1.4). A normal build keeps the same soname.
+
+### Changed
+
+- zbus 6.10 or later (RUSTSEC-2026-0740); zruntime's `helper` feature is declared; the crates shared with
+  IceCaps are at its versions (refinement C-11; also in 1.1.4).
+- `ac_version()` is also in 1.1.4.
+
 ## [1.2.0] - 2026-12-30
 
 AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive), no change to Linux behaviour.

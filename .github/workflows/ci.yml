@@ -29,7 +29,7 @@ jobs:
       - run: |
           git config --global core.symlinks true
           git config --global core.protectNTFS false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -46,7 +46,7 @@ jobs:
       # Command Prompt and PowerShell, and the C example built with MSVC against the package and run on
       # the Windows fixtures. The artifact of the merge commit's run on main is the release zip.
       - run: powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: audiocaps-windows-x86_64
           path: |
@@ -56,14 +56,14 @@ jobs:
     name: Windows cross-check from Linux (GNU) — required
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup target add x86_64-pc-windows-gnu
       - run: cargo check --workspace --all-targets --locked --target x86_64-pc-windows-gnu
   linux:
     name: Linux, no sound servers — required
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The -dev packages the backends link against; no server is installed or started.
       - run: |
           sudo apt-get update -qq
@@ -74,11 +74,13 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # Unit tests and every fixture replay (golden snapshots, findings, sinks, parsers).
       - run: cargo test --workspace --locked
+      # The soname of a normal build, and the `soname` feature in a dependent cdylib (refinement C-01).
+      - run: bash scripts/check-soname.sh
   linux-package:
     name: Linux release tarball
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # As in the lab: built in an Ubuntu 24.04 container (glibc 2.39), then checked from a clean folder.
       # The artifact of the merge commit's run on main is the release tarball.
       - run: bash scripts/build-portable.sh
@@ -88,7 +90,7 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends \
             libasound2t64 libpipewire-0.3-0t64 libpulse0 libjack-jackd2-0
       - run: bash scripts/package-release.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: audiocaps-linux-x86_64
           path: |

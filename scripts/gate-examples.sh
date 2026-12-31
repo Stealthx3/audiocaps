@@ -11,8 +11,8 @@ fail=0; say() { printf '%-44s %s\n' "$1" "$2"; }
 
 cargo build --release -q -p audiocaps-ffi
 lib=target/release/libaudiocaps.so
-soname="$(readelf -d "$lib" | sed -n 's/.*SONAME.*\[\(.*\)\]/\1/p')"
-[ "$soname" = libaudiocaps.so.1 ] && say "soname" "ok ($soname)" || { say soname "FAIL ($soname)"; fail=1; }
+# The soname of a normal build, and the `soname` feature in a dependent cdylib (refinement C-01).
+bash scripts/check-soname.sh || fail=1
 ln -sf libaudiocaps.so "target/release/libaudiocaps.so.1"
 if bash scripts/gen-header.sh --check >/dev/null; then say "header current" ok; else say "header current" FAIL; fail=1; fi
 
