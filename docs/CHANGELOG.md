@@ -8,11 +8,14 @@ within v1).
 
 ## [Unreleased]
 
-### Fixed
+### Added
 
-- HDMI VSDB latency: the reserved raw values 252 to 254 read as "not given" instead of 502 to 506 ms
-  (refinement C-06, as DisplayCaps 1.1.0; edid-decode flags them invalid). 0 to 500 ms and "not supported"
-  are unchanged.
+- `ac_version()`: the library's own version as a static string (refinement C-02, as DisplayCaps'
+  `dc_version()` and InputCaps' `inc_version()`). Additive; look it up optionally.
+- A default `soname` feature on `audiocaps-ffi`. The soname `libaudiocaps.so.1` is set only with it, and
+  only for Linux targets, so a library that links the crate into its own cdylib (IceCaps) can turn it off
+  with `default-features = false` instead of stripping the link argument (refinement C-01). A normal build
+  is byte-for-byte the same soname.
 
 ## [1.1.3] - 2026-12-24
 
