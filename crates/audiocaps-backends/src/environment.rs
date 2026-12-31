@@ -82,12 +82,25 @@ fn family_of(id: &str, like: &str) -> DistroFamily {
 
 fn sandbox(root: &SystemRoot, now: u64) -> Value<Sandbox> {
     let p = prov(LayerKind::Environment, Source::file("/.flatpak-info"), now);
-    if let Ok(info) = root.read_string("/.flatpak-info") {
-        let (granted, missing) = crate::sandbox::flatpak(&info);
-        return Value::measured(Sandbox::Flatpak { granted, missing }, p);
+    match root.read_string("/.flatpak-info") {
+        Ok(info) => {
+            let (granted, missing) = crate::sandbox::flatpak(&info);
+            return Value::measured(Sandbox::Flatpak { granted, missing }, p);
+        }
+        // Present but unreadable: inside a Flatpak all the same, so never "not sandboxed".
+        Err(e) if root.exists("/.flatpak-info") => {
+            return Value::unknown(
+                UnknownReason::ReadError,
+                Some(format!(
+                    "/.flatpak-info exists but can't be read: {}",
+                    e.kind()
+                )),
+            );
+        }
+        Err(_) => {}
     }
     let snap = match root {
-        SystemRoot::Live => std::env::var_os("SNAP_NAME").is_some(),
+        SystemRoot::Live => crate::sandbox::snap_name().is_some(),
         SystemRoot::Fixture(f) => f.manifest().sandbox.snap,
     };
     if snap {
@@ -176,6 +189,30 @@ fn pulse_info(bytes: &[u8]) -> Option<(String, Option<String>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unreadable_flatpak_info_is_unknown() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/synthetic-flatpak-minimal");
+        let dir = std::env::temp_dir().join(format!("audiocaps-fpinfo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // A directory where the file should be: it exists, and reading it fails.
+        std::fs::create_dir_all(dir.join("root/.flatpak-info")).unwrap();
+        std::fs::copy(src.join("manifest.json"), dir.join("manifest.json")).unwrap();
+        let root = SystemRoot::fixture(&dir).unwrap();
+        let v = sandbox(&root, 0);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            matches!(
+                v,
+                Value::Unknown {
+                    reason: UnknownReason::ReadError,
+                    ..
+                }
+            ),
+            "{v:?}"
+        );
+    }
 
     #[test]
     fn families() {

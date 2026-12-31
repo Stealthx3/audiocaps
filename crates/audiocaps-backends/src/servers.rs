@@ -98,5 +98,5 @@ pub fn process_running(root: &SystemRoot, names: &[&str]) -> bool {
 
 /// Whether the process runs inside Flatpak or Snap.
 pub fn sandboxed(root: &SystemRoot) -> bool {
-    root.exists("/.flatpak-info") || std::env::var_os("SNAP_NAME").is_some()
+    root.exists("/.flatpak-info") || crate::sandbox::snap_name().is_some()
 }
