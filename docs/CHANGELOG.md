@@ -89,6 +89,8 @@ AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive). On Linux
 - The Windows files hold no path of the machine that built them, and CI checks every release file with
   `icesuite pii archive`.
 - `scripts/gate-sandbox.sh check` fails when a run is missing; before, it passed with whatever runs existed.
+- `scripts/check-passive.sh` fails with a message when its command is missing, fails or opens no file. A missing
+  command already stopped it, but silently.
 
 ## [1.1.4] - 2026-12-31
 
