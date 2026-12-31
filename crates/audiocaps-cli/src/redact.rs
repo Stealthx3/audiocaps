@@ -38,8 +38,10 @@ static NAMED_SERIAL: LazyLock<Regex> = LazyLock::new(|| {
 /// A key that holds a serial, and its value, in JSON text: a string, or what pw-dump writes without quotes
 /// because it looks like a number (`20080411`, but also `0001234567`, which no JSON parser takes).
 static SERIAL_FIELD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)"([a-z0-9_.-]*serial[a-z0-9_.-]*)"\s*:\s*("(?:[^"\\]|\\.)*"|[0-9][0-9a-z.+-]*)"#)
-        .expect("regex")
+    Regex::new(
+        r#"(?i)"([a-z0-9_.-]*serial[a-z0-9_.-]*)"\s*:\s*("(?:[^"\\]|\\.)*"|[0-9][0-9a-z.+-]*)"#,
+    )
+    .expect("regex")
 });
 /// A USB port as names hold it: `0000:07:00.1`, `0_2.1.4_1.0`.
 static PORT: LazyLock<Regex> = LazyLock::new(|| {
@@ -747,7 +749,13 @@ mod tests {
     /// pw-dump writes a serial of digits as a number.
     #[test]
     fn a_serial_written_as_a_number_is_redacted() {
-        for serial in ["7", "48000", "20080411", "200901010001", "12345678901234567890123"] {
+        for serial in [
+            "7",
+            "48000",
+            "20080411",
+            "200901010001",
+            "12345678901234567890123",
+        ] {
             let mut r = Redactor::default();
             r.learn_usb(&[("Demo".into(), "Cam".into(), serial.into())]);
             let raw = format!(
@@ -757,7 +765,13 @@ mod tests {
             assert!(!r.left(&raw).is_empty());
             let mut v: Json = serde_json::from_str(&raw).unwrap();
             r.json(&mut v);
-            assert!(v["device.serial"].as_str().unwrap().starts_with("redacted-serial-"), "{v}");
+            assert!(
+                v["device.serial"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("redacted-serial-"),
+                "{v}"
+            );
             assert_eq!(v["object.serial"], 291);
             assert_eq!(v["usb.Serial_Number"], 0);
             assert_eq!(v["rate"], 48000);
@@ -780,7 +794,10 @@ mod tests {
             assert!(serde_json::from_str::<Json>(&format!("{{{raw}}}")).is_err());
             let done = r.text(&raw);
             assert!(done.contains("\"object.serial\": 58,"), "{done}");
-            assert!(!done.contains("AB-1") && !done.contains(&format!("_{serial}-")), "{done}");
+            assert!(
+                !done.contains("AB-1") && !done.contains(&format!("_{serial}-")),
+                "{done}"
+            );
             assert!(serial == "00" || !done.contains(serial), "{done}");
             assert!(r.left(&done).is_empty(), "{:?}\n{done}", r.left(&done));
         }
