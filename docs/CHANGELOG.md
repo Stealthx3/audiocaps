@@ -8,6 +8,18 @@ within v1).
 
 ## [Unreleased]
 
+## [1.1.4] - 2026-12-31
+
+Fixes from the review of the three Caps libraries, within C ABI 1 and snapshot schema 1.8.0. Two of them change
+answers an app may rely on: the sink key when two displays of one model are connected, and when
+`SANDBOX_PERMISSION_MISSING` fires.
+
+### Security
+
+- zbus is now 6.10 or later (locked at 6.11.1), past RUSTSEC-2026-0740. AudioCaps declares zruntime's `helper`
+  feature, which it used to get only through older zbus releases. The crates shared with IceCaps are locked at
+  the versions IceCaps uses (refinement C-11). The library still needs glibc 2.39 and Rust 1.99.
+
 ### Added
 
 - `ac_version()`: the library's own version as a static string (refinement C-02, as DisplayCaps'
@@ -15,7 +27,47 @@ within v1).
 - A default `soname` feature on `audiocaps-ffi`. The soname `libaudiocaps.so.1` is set only with it, and
   only for Linux targets, so a library that links the crate into its own cdylib (IceCaps) can turn it off
   with `default-features = false` instead of stripping the link argument (refinement C-01). A normal build
-  is byte-for-byte the same soname.
+  keeps the same soname.
+
+### Fixed
+
+- Two connected displays of the same model no longer share the first one's identity (refinement C-05). The
+  audio device names only the model, so both outputs used to report the first display's serial, connector and
+  sink key. Now both report the model without a serial or connector, and the sink key's provenance says why.
+  **Settings stored under the old key won't be found in this setup:** the key changes from, for example,
+  `HEC-a030-<serial hash>` to `HEC-a030`. With one display of a model, nothing changes. When both displays
+  carry the common filler serial `01 01 01 01`, the key stays as it was and only the connector is left out.
+- `SANDBOX_PERMISSION_MISSING` fires only when a *required* permission or plug is missing, as in
+  DisplayCaps and InputCaps, and names only those (refinement C-03). A Flatpak with
+  `--socket=pulseaudio` no longer gets the warning for the optional PipeWire socket and BlueZ name;
+  optional ones stay listed in `environment.sandbox`. New rule facts: `g.sandbox.required_missing` and
+  `g.sandbox.required_fixes`; `g.sandbox.missing` and `g.sandbox.fixes` are unchanged.
+- In a snap, a plug is listed as missing only when something was refused: a refused connection to a socket
+  that exists, or "permission denied" on a file. Before, a machine with no sound server or no sound card was
+  told to connect plugs that were already connected (refinement C-04).
+- A missing sound-server socket in a sandbox no longer always means `not_granted`. In a snap it is
+  `service_not_running`; in a Flatpak it is `not_granted` only when `/.flatpak-info` doesn't grant the socket.
+- In a parallel-installed snap, the `snap connect` fix names the instance (`SNAP_INSTANCE_NAME`, then
+  `SNAP_NAME`) (refinement C-07).
+- A `/.flatpak-info` that exists but can't be read makes the sandbox unknown (`read_error`) instead of
+  "not sandboxed" (refinement C-07).
+- HDMI VSDB latency: the reserved raw values 252 to 254 read as "not given" instead of 502 to 506 ms
+  (refinement C-06, as DisplayCaps 1.1.0; edid-decode flags them invalid). 0 to 500 ms and "not supported"
+  are unchanged.
+
+### Changed
+
+- The examples gate (`scripts/gate-examples.sh`) fails when the .NET compiler (mcs/mono) or valgrind is
+  missing, or when the C# example doesn't compile (refinement C-10). `AC_GATE_SKIP="dotnet valgrind"` skips a
+  missing tool on purpose, and the last line counts the skips. `scripts/provision.sh` installs both.
+- The sandbox gate (`scripts/gate-sandbox.sh`) covers a snap with nothing to reach, one without
+  `audio-playback` and the cold first launch, and `check` fails on a wrong result.
+
+### Known limits
+
+- On the first start of a freshly installed snap the sound server can read as `unknown` with the reason
+  `timeout`, because a cold start can use up its 150 ms deadline. Ask again; later starts read it.
+- A snap refused by a running BlueZ is untested.
 
 ## [1.1.3] - 2026-12-24
 

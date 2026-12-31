@@ -6,7 +6,9 @@ standby, #15; `v1.1.2`: `can_play` checks a carrier against all of the sink's au
 `chore/release-1.1.3`) ties cached PCM ranges to the HDMI sink (#19). IceFin Player's run against the
 merged library passed (carrier branch, one long-running process: avsim-public 161/161, parity 306/306, 0 regressions);
 the maintainer said yes on 24 Dec; proof as above. The coordinating session tags `v1.1.3` on the merge commit and publishes the GitHub release with
-the tarball and checksum, built the same way as 1.1.0. The tasks are tracked in `docs/PLAN.md` (Phase 10).
+the tarball and checksum, built the same way as 1.1.0. **1.1.4** (release PR
+`chore/release-1.1.4`, from the patch line `release/1.1.x`) carries the review fixes C-01 to C-07, C-10 and C-11 and the
+zbus update; the coordinating session tags `v1.1.4` on its merge commit. The tasks are tracked in `docs/PLAN.md` (Phase 10).
 
 IceFin Player adopted 1.0.0 and found three gaps (icefin-player#283). It works around all three for now,
 so none of them blocks it. 1.1 closes them without breaking 1.0 consumers. This ships as 1.1.0. The
