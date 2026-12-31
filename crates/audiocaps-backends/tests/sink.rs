@@ -785,10 +785,7 @@ fn a_filler_serial_does_not_make_two_displays_one() {
         let hash = audiocaps_model::redact::stable_hash("16843009");
         assert_eq!(
             sink.identity.sink_key.known(),
-            Some(&format!(
-                "HEC-a030-{}",
-                hash.trim_start_matches("sha256:")
-            )),
+            Some(&format!("HEC-a030-{}", hash.trim_start_matches("sha256:"))),
             "{id}"
         );
     }
