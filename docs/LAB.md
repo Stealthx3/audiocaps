@@ -54,7 +54,7 @@ while `capture` runs if needed.
 - `scripts/lab.sh run 'bash scripts/build-portable.sh'` (main): release CLI and `libaudiocaps.so.1` built in an Ubuntu 24.04 podman container (glibc 2.39), with the libraries and PipeWire/ALSA data a core24 snap stages, in `target/portable/`. Pull it with `lab.sh pull /home/lab/src/target/portable/ DIR`, copy it to a guest with `lab.sh put DIR/ /home/lab/portable <role>`. It stops early when the guest has less than 6 GiB free (`package-release.sh`: 1 GiB); `AUDIOCAPS_MIN_FREE_GB` overrides that.
 - `scripts/gate-sandbox.sh setup|flatpak|snap|summary`: Flatpak half in `capture`, Snap half in `snap` (`GATE_FLATPAK=0 … setup` there). Results in `~/sandbox-gate/` on the guest; summary in `packaging/README.md`.
 - `LAB_ENV=lab.snap.env scripts/lab.sh up snap` creates the Ubuntu guest; other commands use the default `lab.env`.
-- `scripts/lab.sh run 'bash scripts/gate-examples.sh'` (main): C, C++, Python and C# examples on fixtures (needs mono-mcs, valgrind).
+- `scripts/lab.sh run 'bash scripts/gate-examples.sh'` (main): C, C++, Python and C# examples on fixtures (needs mono-mcs, valgrind; a missing one fails the gate unless named in `AC_GATE_SKIP`, e.g. `AC_GATE_SKIP="dotnet valgrind"`).
 
 ## Commands
 - Build: `scripts/lab.sh run 'cargo build --workspace'`

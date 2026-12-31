@@ -8,6 +8,15 @@ cd "$(dirname "$0")/.."
 . ~/.cargo/env 2>/dev/null || true
 out="target/examples-gate"; rm -rf "$out"; mkdir -p "$out"
 fail=0; say() { printf '%-44s %s\n' "$1" "$2"; }
+# A tool the gate needs and can't find is a failure, as in InputCaps' gate (refinement C-10). To skip a
+# check on purpose, name it in AC_GATE_SKIP ("dotnet", "valgrind"); the last line counts the skips.
+skipped=0
+missing() { # check-name what-is-missing
+  case " ${AC_GATE_SKIP:-} " in
+    *" $1 "*) say "$1" "SKIPPED (AC_GATE_SKIP; $2)"; skipped=$((skipped + 1)) ;;
+    *) say "$1" "FAIL ($2 not installed; AC_GATE_SKIP=$1 to skip on purpose)"; fail=1 ;;
+  esac
+}
 
 cargo build --release -q -p audiocaps-ffi
 lib=target/release/libaudiocaps.so
@@ -26,9 +35,14 @@ c++ -std=c++17 -Wall -Wextra -Werror -Iinclude examples/cpp/probe.cpp -Ltarget/r
 echo '#include "audiocaps.h"' | cc -std=c99 -pedantic -Werror -Iinclude -x c -c - -o /dev/null
 echo '#include "audiocaps.h"' | c++ -std=c++11 -pedantic -Werror -Iinclude -x c++ -c - -o /dev/null
 say "C and C++ build (-Werror, header c99/c++11)" ok
+# A C# example that doesn't compile is a failure of its own: AC_GATE_SKIP covers a missing compiler only.
 have_cs=0
-if command -v mcs >/dev/null && command -v mono >/dev/null; then
-  mcs -nologo -out:"$out/probe-cs.exe" examples/dotnet/Probe.cs && have_cs=1
+if ! command -v mcs >/dev/null || ! command -v mono >/dev/null; then
+  missing dotnet "mcs/mono"
+elif mcs -nologo -out:"$out/probe-cs.exe" examples/dotnet/Probe.cs; then
+  have_cs=1
+else
+  say ".NET example" "FAIL (Probe.cs doesn't compile)"; fail=1
 fi
 
 export LD_LIBRARY_PATH="$PWD/target/release"
@@ -52,7 +66,6 @@ for fx in htpc synthetic-hdmi-desktop synthetic-snap-jack; do
   done
   say "$fx ($lines lines)" "identical: $langs"
 done
-[ "$have_cs" = 1 ] || say ".NET example" "SKIPPED (no mcs/mono)"
 
 # Errors come back through ac_last_error, not crashes.
 cat > "$out/errors.c" <<'C'
@@ -91,5 +104,7 @@ if command -v valgrind >/dev/null; then
     && say "C example (valgrind)" ok || { say "C example (valgrind)" FAIL; fail=1; }
 else
   "$out/errors" >/dev/null && say "error paths" ok || { say "error paths" FAIL; fail=1; }
+  missing valgrind valgrind
 fi
-[ "$fail" = 0 ] && echo "examples gate: PASS" || { echo "examples gate: FAIL"; exit 1; }
+note=""; [ "$skipped" = 0 ] || note=" ($skipped check(s) skipped by AC_GATE_SKIP)"
+[ "$fail" = 0 ] && echo "examples gate: PASS$note" || { echo "examples gate: FAIL$note"; exit 1; }
