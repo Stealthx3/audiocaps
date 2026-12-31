@@ -53,7 +53,27 @@ impl EldSrc {
 /// state counts, and what names one display (serial, connector, CEC bus) is left out.
 struct SinkEdids<'a>(Vec<(&'a DrmConnector, Edid)>);
 
-impl SinkEdids<'_> {
+/// The EDID serial number `01 01 01 01`: a filler many displays carry instead of a real serial.
+const FILLER_SERIAL: &str = "16843009";
+
+impl<'a> SinkEdids<'a> {
+    /// One display on two connectors (a tiled monitor) states one serial on both, and then either
+    /// connector will do. A bare filler number is no proof of that: every unit has it.
+    fn new(mut found: Vec<(&'a DrmConnector, Edid)>) -> Self {
+        let same_unit = {
+            let mut serials = found.iter().map(|(c, _)| edid_serial(&c.edid));
+            serials
+                .next()
+                .flatten()
+                .filter(|s| s != FILLER_SERIAL)
+                .is_some_and(|first| serials.all(|s| s.as_ref() == Some(&first)))
+        };
+        if same_unit {
+            found.truncate(1);
+        }
+        Self(found)
+    }
+
     /// The connector, when only one display can be the sink.
     fn only(&self) -> Option<&DrmConnector> {
         match self.0.as_slice() {
@@ -383,17 +403,7 @@ impl Ctx<'_> {
         if found.iter().any(|(c, _)| same_gpu(c)) {
             found.retain(|(c, _)| same_gpu(c));
         }
-        let edids = SinkEdids(found);
-        // One display on two connectors (a tiled monitor) has one serial: either connector will do.
-        if edids
-            .agreed(|c, _| edid_serial(&c.edid))
-            .flatten()
-            .is_some()
-        {
-            SinkEdids(edids.0.into_iter().take(1).collect())
-        } else {
-            edids
-        }
+        SinkEdids::new(found)
     }
 
     /// The sink chain of an HDMI/DP PCM.
@@ -446,7 +456,8 @@ impl Ctx<'_> {
             .agreed(|_, e| e.name.clone())
             .flatten()
             .or(eld_name.clone());
-        let serial = edids.only().and_then(|c| edid_serial(&c.edid));
+        // The filler number stays in the serial and the key: DisplayCaps builds its key that way too.
+        let serial = edids.agreed(|c, _| edid_serial(&c.edid)).flatten();
         let id_src = p_edid.clone().unwrap_or_else(|| p_eld.clone());
         let sink_key = match (&pnp, &serial) {
             (Some(m), Some(s)) => format!(
@@ -456,6 +467,7 @@ impl Ctx<'_> {
             (Some(m), None) => format!("{m}-{product:04x}"),
             (None, _) => format!("{mfg:04x}-{product:04x}"),
         };
+        let has_serial = serial.is_some();
         let identity = SinkIdentity {
             manufacturer_id: match &pnp {
                 Some(m) => Value::measured(m.clone(), id_src.clone()),
@@ -482,6 +494,9 @@ impl Ctx<'_> {
                 prov(
                     layer,
                     match &ambiguous {
+                        Some(why) if has_serial => Source::derived(format!(
+                            "manufacturer, product and a filler serial that names no unit: {why}"
+                        )),
                         Some(why) => {
                             Source::derived(format!("manufacturer and product, no serial: {why}"))
                         }
@@ -866,6 +881,59 @@ mod tests {
                 Speaker::Rr
             ]
         );
+    }
+
+    /// A connector whose EDID has this serial number and, if given, serial text.
+    fn connector(name: &str, number: u32, text: Option<&str>) -> DrmConnector {
+        let mut e = vec![0u8; 128];
+        e[..8].copy_from_slice(&[0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0]);
+        e[8..12].copy_from_slice(&[0x20, 0xa3, 0x30, 0xa0]);
+        e[12..16].copy_from_slice(&number.to_le_bytes());
+        e[18..20].copy_from_slice(&[1, 4]);
+        if let Some(t) = text {
+            e[54..72].copy_from_slice(b"\0\0\0\xff\0\n            ");
+            e[59..59 + t.len()].copy_from_slice(t.as_bytes());
+            e[59 + t.len()] = b'\n';
+        }
+        e[127] = e.iter().fold(0u8, |a, b| a.wrapping_sub(*b));
+        DrmConnector {
+            name: name.into(),
+            status: Some("connected".into()),
+            edid: e,
+            bus_path: None,
+        }
+    }
+
+    fn candidates(cs: &[DrmConnector]) -> SinkEdids<'_> {
+        SinkEdids::new(
+            cs.iter()
+                .map(|c| (c, parse_edid(&c.edid).expect("a valid EDID")))
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn only_a_real_serial_proves_one_display_on_two_connectors() {
+        let two = |number: u32, text: Option<&str>| {
+            [
+                connector("card0-DP-1", number, text),
+                connector("card0-DP-2", number, text),
+            ]
+        };
+        // A tiled display: the same real serial on both connectors.
+        for tiled in [two(1234, None), two(0x0101_0101, Some("ABC123"))] {
+            let e = candidates(&tiled);
+            assert_eq!(e.only().map(|c| c.name.as_str()), Some("card0-DP-1"));
+            assert_eq!(e.ambiguous(), None);
+        }
+        // The filler number, or no serial at all: two units look just like this.
+        for unproven in [two(0x0101_0101, None), two(0, None)] {
+            let e = candidates(&unproven);
+            assert!(e.only().is_none());
+            assert!(e.ambiguous().is_some());
+        }
+        // One display is never ambiguous, whatever its serial.
+        assert!(candidates(&two(0x0101_0101, None)[..1]).only().is_some());
     }
 
     #[test]

@@ -742,3 +742,54 @@ fn two_displays_of_one_model_are_not_mixed_up() {
         assert_eq!(sink.audio_descriptors.known().unwrap().len(), 5, "{id}");
     }
 }
+
+/// The same two TVs with the filler serial `01 01 01 01` on both: still two displays, so no
+/// connector is claimed. The key keeps the form DisplayCaps gives each of them.
+#[test]
+fn a_filler_serial_does_not_make_two_displays_one() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/synthetic-hdmi-two-same-model");
+    let dir = std::env::temp_dir().join(format!("audiocaps-filler-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let copied = std::process::Command::new("cp")
+        .arg("-a")
+        .args([&src, &dir])
+        .status()
+        .unwrap();
+    assert!(copied.success());
+    for c in ["card0-HDMI-A-1", "card0-HDMI-A-2"] {
+        let p = dir.join(format!("root/sys/class/drm/{c}/edid"));
+        let mut e = std::fs::read(&p).unwrap();
+        e[12..16].fill(1);
+        e[127] = 0;
+        e[127] = e[..128].iter().fold(0u8, |a, b| a.wrapping_sub(*b));
+        std::fs::write(&p, e).unwrap();
+    }
+    let s = probe_with(
+        &SystemRoot::fixture(&dir).unwrap(),
+        &ProbeScope::everything(),
+        &ProbeOptions::unbounded(),
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+    for id in ["alsa:card0/pcm3p", "alsa:card0/pcm7p"] {
+        let e = s.endpoints.iter().find(|e| e.id.0 == id).unwrap();
+        let sink = e.sink.as_ref().expect("sink record");
+        let link = sink.link.as_ref().unwrap().known().unwrap();
+        assert_eq!(link.connector, None, "{id}");
+        assert!(
+            !e.correlation
+                .iter()
+                .any(|k| matches!(k.id, CorrelationId::DrmConnector { .. })),
+            "{id}"
+        );
+        let hash = audiocaps_model::redact::stable_hash("16843009");
+        assert_eq!(
+            sink.identity.sink_key.known(),
+            Some(&format!(
+                "HEC-a030-{}",
+                hash.trim_start_matches("sha256:")
+            )),
+            "{id}"
+        );
+    }
+}
