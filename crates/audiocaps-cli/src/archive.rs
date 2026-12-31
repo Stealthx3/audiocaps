@@ -99,6 +99,11 @@ fn bad(msg: String) -> io::Error {
 
 /// Scans every regular file under `dir` for addresses that should have been redacted.
 pub fn check_redaction(dir: &Path) -> io::Result<Vec<String>> {
+    check_with(dir, crate::redact::leaks)
+}
+
+/// Runs `find` on every text file under `dir`; `<file>: <what it found>` for each finding.
+pub fn check_with(dir: &Path, find: impl Fn(&str) -> Vec<String>) -> io::Result<Vec<String>> {
     let mut out = vec![];
     walk(dir, &mut |p| {
         if p.file_name()
@@ -109,7 +114,7 @@ pub fn check_redaction(dir: &Path) -> io::Result<Vec<String>> {
         if let Ok(b) = fs::read(p)
             && let Ok(t) = std::str::from_utf8(&b)
         {
-            for l in crate::redact::leaks(t) {
+            for l in find(t) {
                 out.push(format!(
                     "{}: {l}",
                     p.strip_prefix(dir).unwrap_or(p).display()

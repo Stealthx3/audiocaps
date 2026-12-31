@@ -80,6 +80,12 @@ AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive). On Linux
 - `audiocaps capture` numbers serials per capture (`redacted-serial-1`, `-2` …) instead of hashing them. The hash was
   the same in every capture, so two captures of one person could be linked. Live snapshots keep the hash, which joins
   a device across apps and libraries. Old captures still import.
+- **`audiocaps capture` no longer leaves a USB device's serial in its name (Linux).** PipeWire and PulseAudio name a
+  device `alsa_card.usb-<maker>_<product>_<serial>-00`, and captures of 1.0.0 to 1.1.4 kept that name, although their
+  manifest says serials are gone. The serial's part is now `redacted-serial-N`, the same number everywhere in one
+  capture; maker and product stay readable. A capture that would still hold a serial isn't written. If you have posted
+  a capture with a USB sound device, check it for the serial in those names.
+- An address right after a word that ends in hex digits (`Pad_AA:BB:…`) is now masked too.
 - The Windows files hold no path of the machine that built them, and CI checks every release file with
   `icesuite pii archive`.
 - `scripts/gate-sandbox.sh check` fails when a run is missing; before, it passed with whatever runs existed.
