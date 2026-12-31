@@ -385,7 +385,11 @@ impl Ctx<'_> {
         }
         let edids = SinkEdids(found);
         // One display on two connectors (a tiled monitor) has one serial: either connector will do.
-        if edids.agreed(|c, _| edid_serial(&c.edid)).flatten().is_some() {
+        if edids
+            .agreed(|c, _| edid_serial(&c.edid))
+            .flatten()
+            .is_some()
+        {
             SinkEdids(edids.0.into_iter().take(1).collect())
         } else {
             edids
@@ -574,10 +578,7 @@ impl Ctx<'_> {
             .and_then(|l| l.physical_address);
         let (cec, downstream) = match &ambiguous {
             Some(why) if self.res.cec.is_some() => (
-                Some(Value::unknown(
-                    UnknownReason::NotExposed,
-                    Some(why.clone()),
-                )),
+                Some(Value::unknown(UnknownReason::NotExposed, Some(why.clone()))),
                 Value::unknown(UnknownReason::NotExposed, Some(why.clone())),
             ),
             _ => self.cec_for(phys),
