@@ -23,6 +23,8 @@ the command-line tool's captures differ.
   `commands/pactl-list.json`).
 - Serials are numbered per capture instead of hashed. The hash was the same in every capture, so two captures of one
   person could be linked. Old captures still import.
+- A serial of digits only is redacted too where `pw-dump` writes it as a number, and in output that isn't valid JSON.
+  Equal numbers elsewhere, such as a sample rate, stay.
 - An address right after a word that ends in hex digits (`Pad_AA:BB:…`) is now masked too.
 
 ## [1.1.4] - 2026-12-31
