@@ -50,6 +50,25 @@ pub(crate) fn find_socket(root: &SystemRoot, name: &str) -> Option<String> {
         .find(|s| root.is_socket(s))
 }
 
+/// Why there is no socket. A Flatpak shows the socket only when `permission` is granted, so the
+/// answer is in `/.flatpak-info`. In a snap the sockets are visible whatever the plugs, and outside
+/// a sandbox nothing hides them: there a missing socket means no server.
+fn no_socket_reason(root: &SystemRoot, permission: &str) -> UnknownReason {
+    match root.read_string("/.flatpak-info") {
+        Ok(info) => {
+            let (_, missing) = crate::sandbox::flatpak(&info);
+            if missing.iter().any(|g| g.permission == permission) {
+                UnknownReason::NotGranted
+            } else {
+                UnknownReason::ServiceNotRunning
+            }
+        }
+        // In a Flatpak, but what it was granted can't be read.
+        Err(_) if root.exists("/.flatpak-info") => UnknownReason::NotExposed,
+        Err(_) => UnknownReason::ServiceNotRunning,
+    }
+}
+
 /// The PipeWire socket to connect to, if the passive rules allow it.
 pub fn pipewire(root: &SystemRoot) -> Result<String, Skip> {
     let socket = match std::env::var("PIPEWIRE_REMOTE").ok() {
@@ -59,11 +78,7 @@ pub fn pipewire(root: &SystemRoot) -> Result<String, Skip> {
     };
     let Some(socket) = socket else {
         return Err(Skip {
-            reason: if sandboxed(root) {
-                UnknownReason::NotGranted
-            } else {
-                UnknownReason::ServiceNotRunning
-            },
+            reason: no_socket_reason(root, "--filesystem=xdg-run/pipewire-0"),
             detail: "no PipeWire socket".into(),
         });
     };
@@ -84,11 +99,7 @@ pub fn pulse(root: &SystemRoot) -> Result<Option<String>, Skip> {
     }
     let Some(socket) = find_socket(root, "pulse/native") else {
         return Err(Skip {
-            reason: if sandboxed(root) {
-                UnknownReason::NotGranted
-            } else {
-                UnknownReason::ServiceNotRunning
-            },
+            reason: no_socket_reason(root, "--socket=pulseaudio"),
             detail: "no PulseAudio socket".into(),
         });
     };
@@ -101,5 +112,39 @@ pub fn pulse(root: &SystemRoot) -> Result<Option<String>, Skip> {
                 "{socket} exists but no pulseaudio or pipewire-pulse process runs; not starting it"
             ),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_socket_is_a_permission_problem_only_where_one_hides_it() {
+        let reason = |fixture: &str, permission: &str| {
+            let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tests/fixtures")
+                .join(fixture);
+            no_socket_reason(&SystemRoot::fixture(dir).unwrap(), permission)
+        };
+        let (pulse, pw) = ("--socket=pulseaudio", "--filesystem=xdg-run/pipewire-0");
+        // Granted, and still no socket: the server isn't running.
+        assert_eq!(
+            reason("synthetic-flatpak-minimal", pulse),
+            UnknownReason::ServiceNotRunning
+        );
+        assert_eq!(
+            reason("synthetic-flatpak-minimal", pw),
+            UnknownReason::NotGranted
+        );
+        assert_eq!(
+            reason("synthetic-flatpak-no-audio", pulse),
+            UnknownReason::NotGranted
+        );
+        // Snap sockets are visible whatever the plugs.
+        assert_eq!(
+            reason("synthetic-snap-jack", pulse),
+            UnknownReason::ServiceNotRunning
+        );
     }
 }

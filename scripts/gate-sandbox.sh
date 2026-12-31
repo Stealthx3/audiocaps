@@ -7,6 +7,9 @@
 #   setup    install flatpak, snapd, PipeWire stack, rtkit; freedesktop 24.08 runtime; core24
 #   flatpak  build the test app (no flatpak-builder) and probe under several permission sets
 #   snap     pack a strict snap and probe with auto-connected plugs, then with every plug
+#   headless in the snap guest, after `snap`: every plug connected, no sound server, no sound card
+#   check    fail unless every run of the recorded half (or halves) is there, with the right plugs,
+#            finding and sound_server state
 #   summary  print the results table
 #
 # Verifies the plan's open sandbox items: /proc/asound and DRM EDID readable in Flatpak with only
@@ -206,6 +209,9 @@ PY
   sudo snap install --dangerous "$W"/${SNAP}_*.snap >/dev/null
   snap connections "$SNAP" > "$W/snap-auto.connections"
   local t_auto; t_auto="$(date '+%Y-%m-%d %H:%M:%S')"
+  # The first launch after installing is cold, as a user's first one is, and can use up a backend's
+  # 150 ms deadline. It is recorded on its own; snap-auto is the launch after it.
+  record snap-cold "$SNAP" probe
   record snap-auto "$SNAP" probe
   snap run --shell "$SNAP" -c "$RAW" > "$W/snap-auto.raw" 2>&1 || true
   sleep 1
@@ -222,6 +228,81 @@ PY
   snap run --shell "$SNAP" -c "$RAW" > "$W/snap-full.raw" 2>&1 || true
   sleep 1
   denials "$t_full" > "$W/snap-denials.txt"
+  # The one required plug, refused while the server runs: a finding with its fix.
+  sudo snap disconnect "$SNAP:audio-playback"
+  record snap-noplayback "$SNAP" probe
+  sudo snap connect "$SNAP:audio-playback"
+}
+
+# Every plug connected and nothing to reach: no plug may be listed as missing (refinement C-04).
+cmd_headless() {
+  local units=(pipewire.socket pipewire-pulse.socket wireplumber.service pipewire-pulse.service pipewire.service)
+  restore() {
+    sudo modprobe snd-hda-intel || true
+    systemctl --user start pipewire.socket pipewire-pulse.socket wireplumber.service || true
+  }
+  trap restore EXIT
+  systemctl --user stop "${units[@]}"
+  # systemd leaves the socket files behind.
+  rm -f "$XDG_RUNTIME_DIR"/pipewire-0* "$XDG_RUNTIME_DIR/pulse/native"
+  pkill -f "cec-follower -d1" || true
+  sudo modprobe -r vivid 2>/dev/null || true
+  # Unload the sound modules until none is left, users first.
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    mods="$(lsmod | awk '$1 ~ /^snd|^soundcore$/ && $3 == 0 {print $1}')"
+    [ -n "$mods" ] || break
+    for m in $mods; do sudo rmmod "$m" 2>/dev/null || true; done
+  done
+  if [ -e /proc/asound/cards ] || [ -S "$XDG_RUNTIME_DIR/pipewire-0" ] || [ -S "$XDG_RUNTIME_DIR/pulse/native" ]; then
+    echo "headless: FAIL: a sound card driver or a server socket is still there"; lsmod | grep '^snd' || true; exit 1
+  fi
+  snap connections "$SNAP" > "$W/snap-headless.connections"
+  record snap-headless "$SNAP" probe
+  snap run --shell "$SNAP" -c "$RAW" > "$W/snap-headless.raw" 2>&1 || true
+}
+
+cmd_check() {
+  python3 - "$W" <<'PY'
+import json, os, sys
+W = sys.argv[1]; F = "SANDBOX_PERMISSION_MISSING"; bad = ran = 0
+PW, BZ = "--filesystem=xdg-run/pipewire-0", "--system-talk-name=org.bluez"
+AUTO = ["alsa", "hardware-observe", "kernel-module-observe", "pipewire"]
+# label: (missing permissions, whether the finding fires, the sound_server states allowed; None: any)
+# The snap runs don't list `bluez`: BlueZ doesn't run in that guest, so nothing refuses the snap, and
+# a plug is missing only on a refusal. A refused BlueZ with the service running is untested.
+want = {
+    "fp-none": (["--socket=pulseaudio", PW, BZ], True, ["unknown:not_granted"]),
+    "fp-pulse": ([PW, BZ], False, ["read"]),
+    "fp-pipewire": ([BZ], False, ["read"]),
+    "fp-full": ([], False, ["read"]),
+    "snap-cold": (AUTO, False, ["read", "unknown:timeout"]),
+    "snap-auto": (AUTO, False, ["read"]),
+    "snap-full": ([], False, ["read"]),
+    "snap-noplayback": (["audio-playback"], True, None),
+    "snap-headless": ([], False, ["unknown:service_not_running"]),
+}
+path = lambda label: os.path.join(W, label + ".summary")
+# One run of a half means the whole half was meant to run: a missing one is a failure, not a skip.
+halves = {l.split("-")[0] for l in want if os.path.exists(path(l))}
+for label, (missing, finding, servers) in want.items():
+    p = path(label)
+    if label.split("-")[0] not in halves:
+        continue
+    if not os.path.exists(p):
+        print(f"{label:18} FAIL: not recorded"); bad += 1; continue
+    ran += 1
+    try:
+        s = json.load(open(p))
+    except ValueError:
+        print(f"{label:18} FAIL: no snapshot"); bad += 1; continue
+    server = s["layers"].get("sound_server")
+    ok = sorted(s["missing"]) == sorted(missing) and (F in s["findings"]) == finding and (servers is None or server in servers)
+    print(f"{label:18} {'ok' if ok else 'FAIL'}: sound_server {server}" + ("" if ok else
+          f"; missing {sorted(s['missing'])}, finding {F in s['findings']}; want {servers}, {sorted(missing)}, {finding}"))
+    bad += not ok
+print(f"sandbox check: {'PASS' if ran and not bad else 'FAIL'} ({ran} runs: {' and '.join(sorted(halves)) or 'none recorded'})")
+sys.exit(bool(bad or not ran))
+PY
 }
 
 cmd_summary() {
@@ -256,4 +337,4 @@ else:
   for e in "$W"/*.err; do [ -s "$e" ] && { echo "== $(basename "$e")"; tail -3 "$e"; }; done; true
 }
 
-"cmd_${1:?setup|flatpak|snap|summary}"
+"cmd_${1:?setup|flatpak|snap|headless|check|summary}"
