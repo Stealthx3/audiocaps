@@ -8,6 +8,10 @@
 //! - The host name and user name of the capturing machine → `redacted-host`, `redacted-user`
 //! - JSON keys containing `serial` → `redacted-serial-N`, numbered in order of first appearance within
 //!   one capture, so two captures can't be linked by it; machine and session ids (`machine-id`, `machine_id`, `session-id`, `session_id`) → `redacted`
+//! - A USB device's serial inside a name (`alsa_card.usb-<maker>_<product>_<serial>-00`, and PipeWire's
+//!   `device.serial`, which is that whole name) → the same `redacted-serial-N`; maker and product stay, and
+//!   a device without a serial keeps its name. The capture reads the machine's USB serials first, only to
+//!   find them ([`Redactor::learn_usb`])
 //! - Bluetooth device names and aliases → `redacted-name`
 //! - EDID serial number fields (see `audiocaps_parse::edid`)
 
@@ -20,7 +24,25 @@ use serde_json::Value as Json;
 static MAC: LazyLock<Regex> = LazyLock::new(|| {
     // No \b: addresses often follow `_` (BlueZ `dev_AA_BB_…`), which is a word character.
     // Boundaries are checked by hand in `mac_spans`.
-    Regex::new(r"(?i)[0-9a-f]{2}([:_-])[0-9a-f]{2}(?:[:_-][0-9a-f]{2}){4}").expect("regex")
+    // One kind of separator: in `Pad_AA:BB:…` the `ad_` isn't part of the address.
+    Regex::new(r"(?i)[0-9a-f]{2}(?:(?::[0-9a-f]{2}){5}|(?:_[0-9a-f]{2}){5}|(?:-[0-9a-f]{2}){5})")
+        .expect("regex")
+});
+/// What follows `usb-` in a name made by udev: `<maker>_<product>[_<serial>]-<interface>`.
+static USB_NAME: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^([^\s"'/,;]+?)-[0-9]{2}(?:$|[^0-9A-Za-z])"#).expect("regex"));
+/// PipeWire's `device.serial` of a device with a serial, redacted: what stands before the serial.
+static NAMED_SERIAL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#""device\.serial":\s*"([^"]+_)redacted-serial-[0-9]+""#).expect("regex")
+});
+/// A USB port as names hold it: `0000:07:00.1`, `0_2.1.4_1.0`.
+static PORT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^(?:[0-9a-f]{4}[:_][0-9a-f]{2}[:_][0-9a-f]{2}\.[0-7]|[0-9]+[:_][0-9.]+[:_])")
+        .expect("regex")
+});
+/// A PCI address: what a USB root hub gives as its serial.
+static PCI: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$").expect("regex")
 });
 static IPV4: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\b(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}\b")
@@ -35,14 +57,84 @@ static IPV6: LazyLock<Regex> = LazyLock::new(|| {
 fn mac_spans(s: &str) -> Vec<(usize, usize)> {
     let b = s.as_bytes();
     let edge = |c: u8| c.is_ascii_hexdigit() || c == b':';
-    MAC.find_iter(s)
-        .filter(|m| {
-            let before = m.start().checked_sub(1).map(|i| b[i]);
-            let after = b.get(m.end()).copied();
-            !before.is_some_and(edge) && !after.is_some_and(edge)
+    let mut spans = vec![];
+    let mut from = 0;
+    while let Some(m) = MAC.find_at(s, from) {
+        let before = m.start().checked_sub(1).map(|i| b[i]);
+        let after = b.get(m.end()).copied();
+        // In `Pad_AA_BB_…` the address starts one pair later than the first match.
+        let later = before.is_some_and(|c| c.is_ascii_alphanumeric())
+            && MAC
+                .find_at(s, m.start() + 3)
+                .is_some_and(|n| n.start() == m.start() + 3);
+        if later || before.is_some_and(edge) || after.is_some_and(edge) {
+            from = m.start() + 1;
+        } else {
+            spans.push((m.start(), m.end()));
+            from = m.end();
+        }
+    }
+    spans
+}
+
+/// A USB string as udev writes it into names: runs of spaces and everything but its safe characters
+/// become `_`.
+fn in_names(s: &str) -> String {
+    let s = s.split_whitespace().collect::<Vec<_>>().join("_");
+    s.chars()
+        .map(|c| match c {
+            c if c.is_alphanumeric() || "#+-.:=@_".contains(c) => c,
+            _ => '_',
         })
-        .map(|m| (m.start(), m.end()))
         .collect()
+}
+
+/// The same name as WirePlumber writes it into node and device names, with fewer safe characters.
+fn in_node_names(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            c if c.is_ascii_alphanumeric() || "-._".contains(c) => c,
+            _ => '_',
+        })
+        .collect()
+}
+
+/// Replaces `what` by `with` where no letter or digit touches it.
+fn replace_whole(s: &str, what: &str, with: &str) -> String {
+    let touches = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    let mut out = String::with_capacity(s.len());
+    let mut last = 0;
+    for (at, m) in s.match_indices(what) {
+        if touches(s[..at].chars().next_back()) || touches(s[at + m.len()..].chars().next()) {
+            continue;
+        }
+        out.push_str(&s[last..at]);
+        out.push_str(with);
+        last = at + m.len();
+    }
+    out.push_str(&s[last..]);
+    out
+}
+
+/// Whether a serial can be nothing else, wherever it stands. Not a short one, one without a digit, or one
+/// character repeated; those are replaced only at the serial's place in a name.
+fn distinctive(v: &str) -> bool {
+    let first = v.chars().next();
+    v.len() > 5
+        && v.bytes().any(|b| b.is_ascii_digit())
+        && !v.chars().all(|c| Some(c) == first || c == '0')
+        && !PCI.is_match(v)
+}
+
+/// The USB devices of the machine, as names hold them.
+#[derive(Debug, Clone, Default)]
+struct UsbNames {
+    /// (`<maker>_<product>_`, serial) of each device with a serial, in both spellings.
+    serials: Vec<(String, String)>,
+    /// `<maker>_<product>` of each device without one, in both spellings: these names stay.
+    plain: Vec<String>,
+    /// Serials replaced wherever they stand, the longest first.
+    anywhere: Vec<String>,
 }
 
 /// Whether a MAC-like match is in the documentation range `00:00:5E:00:53:xx` (any separator).
@@ -66,6 +158,10 @@ pub struct Redactor {
     seen: Arc<Mutex<HashMap<String, u8>>>,
     /// Serials seen so far, numbered the same way.
     serials: Arc<Mutex<HashMap<String, usize>>>,
+    /// The machine's USB devices, read before the capture starts.
+    usb: UsbNames,
+    /// Whether `usb` was read: only then a USB name that isn't in it is a stranger's.
+    usb_known: bool,
 }
 
 fn word(s: &str) -> Option<Regex> {
@@ -79,9 +175,10 @@ pub const RULES: &[&str] = &[
     "IPv4 (except loopback) and IPv6 addresses replaced",
     "host name and user name of the capturing machine replaced",
     "JSON values under keys containing 'serial' replaced by redacted-serial-N, numbered per capture; machine and session ids removed",
+    "USB serials inside device names and PipeWire's device.serial replaced by the same redacted-serial-N; maker and product stay, and a device without a serial keeps its name",
     "Bluetooth device names and aliases replaced",
     "EDID numeric serial and serial descriptor cleared, checksum fixed",
-    "DMI serials, product UUID and USB serial attributes are never collected",
+    "DMI serials, product UUID and USB serial attributes are never stored; USB serials are read only to find them in names",
 ];
 
 impl Redactor {
@@ -90,9 +187,7 @@ impl Redactor {
         Self {
             host: host.and_then(word),
             user: user.and_then(word),
-            keep_pseudo: false,
-            seen: Arc::default(),
-            serials: Arc::default(),
+            ..Self::default()
         }
     }
 
@@ -131,18 +226,145 @@ impl Redactor {
     /// The placeholder for one serial: the same number for the same serial within one capture. A
     /// hash would be the same in every capture and link them.
     fn serial(&self, s: &str) -> String {
-        if self.keep_pseudo && s.starts_with("redacted-serial-") {
+        if s.trim().is_empty() || (self.keep_pseudo && s.contains("redacted-serial-")) {
             return s.to_string();
         }
         let mut seen = self.serials.lock().unwrap_or_else(|e| e.into_inner());
         let next = seen.len() + 1;
-        let n = *seen.entry(s.to_ascii_lowercase()).or_insert(next);
+        // Both spellings of a serial are one serial.
+        let key = in_node_names(&in_names(s)).to_ascii_lowercase();
+        let n = *seen.entry(key).or_insert(next);
         format!("redacted-serial-{n}")
+    }
+
+    /// Tells the redactor every USB device of this machine: maker, product and serial as sysfs gives them
+    /// (the vendor and product ids where a string is missing, as udev does).
+    pub fn learn_usb(&mut self, devices: &[(String, String, String)]) {
+        self.usb_known = true;
+        for (maker, product, serial) in devices {
+            let name = format!("{}_{}", in_names(maker), in_names(product));
+            let raw = serial.trim();
+            // udev leaves a serial with odd characters out of the name.
+            let named =
+                !raw.is_empty() && raw.bytes().all(|b| (0x20..=0x7f).contains(&b) && b != b',');
+            let spellings: [fn(&str) -> String; 2] = [|s| s.to_string(), in_node_names];
+            for spell in spellings {
+                if named {
+                    let entry = (spell(&format!("{name}_")), spell(&in_names(raw)));
+                    if !self.usb.serials.contains(&entry) {
+                        self.usb.serials.push(entry);
+                    }
+                } else {
+                    self.usb.plain.push(spell(&name));
+                }
+            }
+            // An address has its own rule.
+            if distinctive(raw) && mac_spans(raw) != [(0, raw.len())] {
+                for form in [
+                    raw.to_string(),
+                    in_names(raw),
+                    in_node_names(&in_names(raw)),
+                ] {
+                    if !self.usb.anywhere.contains(&form) {
+                        self.usb.anywhere.push(form);
+                    }
+                }
+            }
+        }
+        // The longest first: one name can be the start of another.
+        self.usb
+            .serials
+            .sort_by_key(|(n, s)| std::cmp::Reverse(n.len() + s.len()));
+        self.usb
+            .anywhere
+            .sort_by_key(|s| std::cmp::Reverse(s.len()));
+    }
+
+    /// The device a text starts with: its name there, and that name without its serial. The name must end
+    /// there, so `Maker_Pad` isn't found in `Maker_Pad_2`.
+    fn usb_device(&self, text: &str) -> Option<(usize, String)> {
+        let ends = |n: usize| !text[n..].starts_with(|c: char| c.is_alphanumeric() || c == '_');
+        for (name, serial) in &self.usb.serials {
+            let len = name.len() + serial.len();
+            if text.starts_with(name.as_str())
+                && text[name.len()..].starts_with(serial.as_str())
+                && ends(len)
+            {
+                // The address rule numbers an address.
+                let clean = if mac_spans(serial) == [(0, serial.len())] {
+                    text[..len].to_string()
+                } else {
+                    format!("{name}{}", self.serial(serial))
+                };
+                return Some((len, clean));
+            }
+        }
+        let plain = self.usb.plain.iter();
+        plain
+            .filter(|p| text.starts_with(p.as_str()) && ends(p.len()))
+            .map(|p| (p.len(), p.clone()))
+            .max()
+    }
+
+    /// Redacts USB serials in names, then the distinctive ones wherever they stand.
+    fn usb_serials(&self, s: &str) -> String {
+        if !self.usb_known {
+            return s.to_string();
+        }
+        let mut out = String::with_capacity(s.len());
+        let mut last = 0;
+        for (at, m) in s.match_indices("usb-") {
+            let from = at + m.len();
+            if from < last {
+                continue;
+            }
+            let rest = &s[from..];
+            let (len, clean) = if let Some(known) = self.usb_device(rest) {
+                known
+            } else if let Some(name) = USB_NAME.captures(rest).map(|c| c.extract::<1>().1[0])
+                && name.bytes().any(|b| b.is_ascii_alphabetic())
+                && !PORT.is_match(name)
+                && !name.contains("redacted-serial")
+                && !mac_spans(name)
+                    .iter()
+                    .any(|(a, z)| is_doc_mac(&name[*a..*z]))
+            {
+                // Not a device of this machine (a remote sound server's): which part is its serial can't be
+                // told, so the whole name goes.
+                (name.len(), self.serial(name))
+            } else {
+                continue;
+            };
+            out.push_str(&s[last..from]);
+            out.push_str(&clean);
+            last = from + len;
+        }
+        out.push_str(&s[last..]);
+        for k in &self.usb.anywhere {
+            if out.contains(k.as_str()) {
+                out = replace_whole(&out, k, &self.serial(k));
+            }
+        }
+        out
+    }
+
+    /// What a finished text still holds that must not leave this machine: the kinds, never the things.
+    pub fn left(&self, text: &str) -> Vec<String> {
+        let mut kinds: Vec<String> = leaks(text)
+            .iter()
+            .map(|l| l.split(' ').next().unwrap_or("something").to_string())
+            .collect();
+        if self.usb_serials(text) != text {
+            kinds.push("serial".into());
+        }
+        kinds.sort();
+        kinds.dedup();
+        kinds
     }
 
     /// Redacts free text.
     pub fn text(&self, s: &str) -> String {
-        let mut out = self.macs(s);
+        let mut out = self.macs(&self.usb_serials(s));
         out = IPV4
             .replace_all(&out, |c: &regex::Captures<'_>| match &c[0] {
                 "127.0.0.1" | "0.0.0.0" => c[0].to_string(),
@@ -194,7 +416,11 @@ impl Redactor {
         if kl.contains("serial")
             && let Json::String(s) = val
         {
-            *s = self.serial(s);
+            // PipeWire's `device.serial` is udev's whole name for the device, or just the serial.
+            *s = match self.usb_device(s) {
+                Some((n, clean)) if n == s.len() => self.macs(&clean),
+                _ => self.serial(s),
+            };
             return;
         }
         if kl.contains("machine-id")
@@ -251,6 +477,20 @@ pub fn leaks(text: &str) -> Vec<String> {
             .filter(|m| *m != "127.0.0.1" && *m != "0.0.0.0")
             .map(|m| format!("ipv4 {m}")),
     );
+    // Where `device.serial` was redacted, every name of that device must be.
+    for c in NAMED_SERIAL.captures_iter(text) {
+        let named = format!("usb-{}", &c[1]);
+        out.extend(
+            text.match_indices(&named)
+                .filter(|(at, m)| {
+                    let rest = &text[at + m.len()..];
+                    !rest.starts_with("redacted-serial-")
+                        && mac_spans(rest).first().is_none_or(|x| x.0 != 0)
+                })
+                .map(|_| format!("serial after {named}")),
+        );
+    }
+    out.dedup();
     out
 }
 
@@ -333,6 +573,180 @@ mod tests {
         // Importing a capture leaves its placeholders alone, older hashed ones too.
         let old = doc("redacted-serial-333bef4f", "redacted-serial-2");
         assert_eq!(run(&Redactor::for_redacted_fixture(), old.clone()), old);
+    }
+
+    /// Three devices: one with a distinctive serial, one with a generic one, one with none.
+    fn desk() -> Redactor {
+        let d = |a: &str, b: &str, c: &str| (a.to_string(), b.to_string(), c.to_string());
+        let mut r = Redactor::default();
+        r.learn_usb(&[
+            d("Demo Audio, Inc.", "Studio DAC", "DA:C4 7Q19-55"),
+            d("Demo Audio, Inc.", "Mic 1", "1"),
+            d("Plain", "Speaker 1", ""),
+            d(
+                "Linux 6.12 xhci-hcd",
+                "xHCI Host Controller",
+                "0000:07:00.1",
+            ),
+        ]);
+        r
+    }
+
+    #[test]
+    fn a_usb_serial_goes_from_every_name_and_maker_and_product_stay() {
+        let r = desk();
+        // The name comes before the key that says what a serial is, and WirePlumber spells it its own way.
+        let mut v = serde_json::json!([
+            {"node.name": "alsa_output.usb-Demo_Audio__Inc._Studio_DAC_DA_C4_7Q19-55-00.analog-stereo.monitor"},
+            {"device.bus-id": "usb-Demo_Audio__Inc._Studio_DAC_DA:C4_7Q19-55-00",
+             "device.serial": "Demo_Audio__Inc._Studio_DAC_DA:C4_7Q19-55",
+             "device.product.name": "Studio DAC"},
+            {"udev.id_serial_short": "DA:C4_7Q19-55", "note": "unit DA:C4 7Q19-55 by /dev/snd/by-id/usb-Demo_Audio__Inc._Studio_DAC_DA:C4_7Q19-55-00"}
+        ]);
+        r.json(&mut v);
+        assert_eq!(
+            v,
+            serde_json::json!([
+                {"node.name": "alsa_output.usb-Demo_Audio__Inc._Studio_DAC_redacted-serial-1-00.analog-stereo.monitor"},
+                {"device.bus-id": "usb-Demo_Audio__Inc._Studio_DAC_redacted-serial-1-00",
+                 "device.serial": "Demo_Audio__Inc._Studio_DAC_redacted-serial-1",
+                 "device.product.name": "Studio DAC"},
+                {"udev.id_serial_short": "redacted-serial-1", "note": "unit redacted-serial-1 by /dev/snd/by-id/usb-Demo_Audio__Inc._Studio_DAC_redacted-serial-1-00"}
+            ])
+        );
+        let text = v.to_string();
+        assert!(r.left(&text).is_empty(), "{:?}", r.left(&text));
+        assert!(leaks(&text).is_empty(), "{:?}", leaks(&text));
+    }
+
+    #[test]
+    fn a_short_serial_goes_only_at_its_place_and_none_leaves_the_name() {
+        let r = desk();
+        let ports = "HP Mic at usb-0000:07:00.1-2.1.4, pci-0000:07:00.1-usb-0:2.1.4:1.2 v4l2_device.pci-0000_07_00.1-usb-0_2.1.4_1.0 card 1";
+        assert_eq!(r.text(ports), ports);
+        assert_eq!(
+            r.text("alsa_input.usb-Demo_Audio__Inc._Mic_1_1-01.mono hw:1 1"),
+            "alsa_input.usb-Demo_Audio__Inc._Mic_1_redacted-serial-1-01.mono hw:1 1"
+        );
+        // No serial: PipeWire gives maker and product, and that is no serial.
+        let none = serde_json::json!({"device.serial": "Plain_Speaker_1", "device.name": "alsa_card.usb-Plain_Speaker_1-00"});
+        let mut v = none.clone();
+        r.json(&mut v);
+        assert_eq!(v, none);
+        assert!(r.left(&v.to_string()).is_empty());
+    }
+
+    #[test]
+    fn a_strangers_usb_name_goes_whole() {
+        // A remote sound server's device: nothing here says where its serial starts.
+        let r = desk();
+        let t = r.text("tunnel.box.alsa_output.usb-Other_Maker_Amp_X9-00.analog-stereo");
+        assert_eq!(
+            t,
+            "tunnel.box.alsa_output.usb-redacted-serial-1-00.analog-stereo"
+        );
+        assert!(r.left(&t).is_empty());
+    }
+
+    #[test]
+    fn a_name_with_a_serial_left_in_it_is_a_leak() {
+        let r = desk();
+        let bad = r#"{"device.serial": "Demo_Audio__Inc._Studio_DAC_redacted-serial-1", "a": "usb-Demo_Audio__Inc._Studio_DAC_DA:C4_7Q19-55-00"}"#;
+        assert_eq!(leaks(bad).len(), 1, "{:?}", leaks(bad)); // without knowing the machine
+        assert_eq!(r.left(bad), ["serial"]);
+        assert!(!r.left("x DA:C4_7Q19-55 y").is_empty());
+    }
+
+    #[test]
+    fn a_usb_serial_that_is_an_address_follows_the_address_rule() {
+        let mut r = Redactor::default();
+        r.learn_usb(&[("Demo".into(), "Dock".into(), "AA:BB:CC:00:00:01".into())]);
+        let t = r.text("alsa_card.usb-Demo_Dock_AA:BB:CC:00:00:01-00 bluez_card.AA_BB_CC_00_00_01");
+        assert_eq!(
+            t,
+            "alsa_card.usb-Demo_Dock_00:00:5E:00:53:00-00 bluez_card.00_00_5E_00_53_00"
+        );
+        assert!(r.left(&t).is_empty(), "{:?}", r.left(&t));
+    }
+
+    /// The recorded desk with the serials it had: the redacted capture replays into the same devices.
+    #[cfg(unix)]
+    #[test]
+    fn a_redacted_capture_replays_into_the_same_devices() {
+        use audiocaps_backends::{SystemRoot, probe};
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/workstation");
+        let tmp = std::env::temp_dir().join(format!("audiocaps-replay-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let copy = |to: &str, edit: &dyn Fn(&str, String) -> String| {
+            let dir = tmp.join(to).join("workstation");
+            std::fs::create_dir_all(dir.parent().unwrap()).unwrap();
+            assert!(
+                std::process::Command::new("cp")
+                    .arg("-a")
+                    .args([&src, &dir])
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+            for f in ["pw-dump.json", "pactl-list.json"] {
+                let p = dir.join("commands").join(f);
+                let t = std::fs::read_to_string(&p).unwrap();
+                std::fs::write(&p, edit(f, t)).unwrap();
+            }
+            let snap = probe(
+                &SystemRoot::fixture(&dir).unwrap(),
+                &audiocaps_model::ProbeScope::everything(),
+            );
+            serde_json::to_string_pretty(&snap).unwrap()
+        };
+        let mut r = Redactor::for_redacted_fixture();
+        r.learn_usb(&[
+            (
+                "Sonix Technology Co., Ltd.".into(),
+                "Adesso CyberTrack H4".into(),
+                "SN0001".into(),
+            ),
+            ("HP, Inc".into(), "HyperX SoloCast".into(), String::new()),
+            (
+                "USB Composite Device".into(),
+                "USB Composite Device".into(),
+                "0001".into(),
+            ),
+        ]);
+        let before = copy("before", &|_, t| t);
+        assert!(before.contains("Adesso_CyberTrack_H4_SN0001-02"));
+        let after = copy("after", &|_, t| {
+            let mut v: Json = serde_json::from_str(&t).unwrap();
+            r.json(&mut v);
+            v.to_string()
+        });
+        let _ = std::fs::remove_dir_all(&tmp);
+        assert!(!after.contains("SN0001"));
+        assert!(
+            after.contains("usb-Sonix_Technology_Co.__Ltd._Adesso_CyberTrack_H4_redacted-serial-")
+        );
+        assert!(after.contains("usb-HP__Inc_HyperX_SoloCast-00"));
+        // The same snapshot, but for the names.
+        let names = |s: &str| r.usb_serials(s);
+        assert_eq!(names(&before), names(&after));
+    }
+
+    #[test]
+    fn an_address_after_a_word_that_ends_in_hex_digits() {
+        for sep in [":", "_", "-"] {
+            let name = format!(
+                "Vendor_Pad_{}-event",
+                ["AA", "BB", "CC", "00", "00", "01"].join(sep)
+            );
+            assert_eq!(leaks(&name).len(), 1, "{name}");
+            let doc = ["00", "00", "5E", "00", "53", "00"].join(sep);
+            assert_eq!(
+                Redactor::default().text(&name),
+                format!("Vendor_Pad_{doc}-event")
+            );
+        }
+        assert!(leaks("aa:bb:cc:00:00:01:77").is_empty());
     }
 
     #[test]

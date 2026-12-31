@@ -587,9 +587,11 @@ fn capture_linux(opts: &Options) -> io::Result<PathBuf> {
     let user = std::env::var("USER")
         .ok()
         .or_else(|| std::env::var("LOGNAME").ok());
+    let mut redactor = Redactor::new(host.as_deref(), user.as_deref());
+    redactor.learn_usb(&usb_devices());
     let mut st = Staging {
         dir: dir.clone(),
-        redactor: Redactor::new(host.as_deref(), user.as_deref()),
+        redactor,
         files: 0,
         seen: BTreeSet::new(),
         notes: vec![],
@@ -670,10 +672,49 @@ fn capture_linux(opts: &Options) -> io::Result<PathBuf> {
     m.push('\n');
     fs::write(dir.join("manifest.json"), m)?;
 
+    // Nothing is written that still holds what the manifest says is gone.
+    let left = crate::archive::check_with(&dir, |t| st.redactor.left(t))?;
+    if !left.is_empty() {
+        fs::remove_dir_all(&dir)?;
+        return Err(io::Error::other(format!(
+            "not written, because redaction left something in: {}. Please report this (the names above hold no private value)",
+            left.join("; ")
+        )));
+    }
     let tarball = opts.out_dir.join(format!("{base}.tar.gz"));
     crate::archive::write(&dir, &base, &tarball)?;
     fs::remove_dir_all(&dir)?;
     Ok(tarball)
+}
+
+/// Maker, product and serial of every USB device, to find the serials in names. They are never stored.
+fn usb_devices() -> Vec<(String, String, String)> {
+    let Ok(rd) = fs::read_dir("/sys/bus/usb/devices") else {
+        return vec![];
+    };
+    let read = |p: PathBuf| {
+        fs::read_to_string(p)
+            .ok()
+            .map(|s| s.trim_end_matches('\n').to_string())
+    };
+    rd.flatten()
+        .filter_map(|e| {
+            let d = e.path();
+            // Interfaces have no vendor id of their own.
+            let vendor = read(d.join("idVendor"))?;
+            let product = read(d.join("idProduct"))?;
+            let or = |attr: &str, id: String| {
+                read(d.join(attr))
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or(id)
+            };
+            Some((
+                or("manufacturer", vendor),
+                or("product", product),
+                read(d.join("serial")).unwrap_or_default(),
+            ))
+        })
+        .collect()
 }
 
 fn sanitize(s: &str) -> String {
