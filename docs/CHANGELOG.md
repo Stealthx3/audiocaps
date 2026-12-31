@@ -8,6 +8,13 @@ within v1).
 
 ## [Unreleased]
 
+### Changed
+
+- The examples gate (`scripts/gate-examples.sh`) fails when the .NET compiler (mcs/mono) or valgrind is
+  missing, as InputCaps' does, instead of printing "SKIPPED" or running without the leak check and passing
+  (refinement C-10). `AC_GATE_SKIP="dotnet valgrind"` skips them on purpose, and the last line counts the
+  skips. `scripts/provision.sh` installs both.
+
 ## [1.1.3] - 2026-12-24
 
 A fix for IceFin Player, within C ABI 1 and snapshot schema 1.8.0. Nothing else changes.

@@ -8,6 +8,15 @@ cd "$(dirname "$0")/.."
 . ~/.cargo/env 2>/dev/null || true
 out="target/examples-gate"; rm -rf "$out"; mkdir -p "$out"
 fail=0; say() { printf '%-44s %s\n' "$1" "$2"; }
+# A tool the gate needs and can't find is a failure, as in InputCaps' gate (refinement C-10). To skip a
+# check on purpose, name it in AC_GATE_SKIP ("dotnet", "valgrind"); the last line counts the skips.
+skipped=0
+missing() { # check-name what-is-missing
+  case " ${AC_GATE_SKIP:-} " in
+    *" $1 "*) say "$1" "SKIPPED (AC_GATE_SKIP; $2)"; skipped=$((skipped + 1)) ;;
+    *) say "$1" "FAIL ($2 not installed; AC_GATE_SKIP=$1 to skip on purpose)"; fail=1 ;;
+  esac
+}
 
 cargo build --release -q -p audiocaps-ffi
 lib=target/release/libaudiocaps.so
@@ -52,7 +61,7 @@ for fx in htpc synthetic-hdmi-desktop synthetic-snap-jack; do
   done
   say "$fx ($lines lines)" "identical: $langs"
 done
-[ "$have_cs" = 1 ] || say ".NET example" "SKIPPED (no mcs/mono)"
+[ "$have_cs" = 1 ] || missing dotnet "mcs/mono"
 
 # Errors come back through ac_last_error, not crashes.
 cat > "$out/errors.c" <<'C'
@@ -91,5 +100,7 @@ if command -v valgrind >/dev/null; then
     && say "C example (valgrind)" ok || { say "C example (valgrind)" FAIL; fail=1; }
 else
   "$out/errors" >/dev/null && say "error paths" ok || { say "error paths" FAIL; fail=1; }
+  missing valgrind valgrind
 fi
-[ "$fail" = 0 ] && echo "examples gate: PASS" || { echo "examples gate: FAIL"; exit 1; }
+note=""; [ "$skipped" = 0 ] || note=" ($skipped check(s) skipped by AC_GATE_SKIP)"
+[ "$fail" = 0 ] && echo "examples gate: PASS$note" || { echo "examples gate: FAIL$note"; exit 1; }
