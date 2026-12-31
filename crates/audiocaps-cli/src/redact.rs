@@ -686,7 +686,10 @@ mod tests {
         assert!(r.left(&text).is_empty(), "{:?}\n{text}", r.left(&text));
         assert_eq!(v["audio.rate"], 192000);
         assert_eq!(v["x.serial"], "redacted-serial-1");
-        assert_eq!(v["device.name"], "alsa_card.usb-Cheap_Webcam_redacted-serial-1-02");
+        assert_eq!(
+            v["device.name"],
+            "alsa_card.usb-Cheap_Webcam_redacted-serial-1-02"
+        );
         let plain = r.text("rates: 44100 192000, version 198.51.100.1, ver 192.0.2.4\n");
         assert!(plain.contains(" 192000,"));
         assert!(r.left(&plain).is_empty());
@@ -707,7 +710,13 @@ mod tests {
         }
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures");
         let mut checked = 0;
-        for machine in ["workstation", "htpc", "lab-pipewire", "lab-pulseaudio", "lab-usb-uac1"] {
+        for machine in [
+            "workstation",
+            "htpc",
+            "lab-pipewire",
+            "lab-pulseaudio",
+            "lab-usb-uac1",
+        ] {
             let mut r = desk();
             r.keep_pseudo = true;
             let mut all = vec![];
@@ -727,7 +736,12 @@ mod tests {
                     }
                     _ => r.text(&t),
                 };
-                assert!(r.left(&done).is_empty(), "{}: {:?}", p.display(), r.left(&done));
+                assert!(
+                    r.left(&done).is_empty(),
+                    "{}: {:?}",
+                    p.display(),
+                    r.left(&done)
+                );
                 checked += 1;
             }
         }
