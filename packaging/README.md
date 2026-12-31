@@ -48,6 +48,12 @@ A plug is listed as missing only when something was refused: a connection to a s
 server `sound_server` is `service_not_running`, and without a sound card `alsa_userspace` is
 `not_exposed`. In Flatpak, a missing socket is `not_granted` only when `/.flatpak-info` doesn't grant it.
 
+The same goes for `bluez`: it is listed only when BlueZ runs and refuses the snap. The gate's snap guest
+runs no BlueZ, so a refusal there is untested.
+
+The first start of a freshly installed snap is slow, and a sound server can miss its 150 ms deadline then:
+`sound_server` is `unknown` with the reason `timeout`. Ask again; later starts read it.
+
 No snap interface grants `/dev/cec*`. In a strict snap the CEC opt-in reports the adapter as
 `not_granted`, after one quick failed open and no wait.
 

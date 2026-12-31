@@ -208,6 +208,9 @@ PY
   sudo snap install --dangerous "$W"/${SNAP}_*.snap >/dev/null
   snap connections "$SNAP" > "$W/snap-auto.connections"
   local t_auto; t_auto="$(date '+%Y-%m-%d %H:%M:%S')"
+  # The first launch after installing is cold, as a user's first one is, and can use up a backend's
+  # 150 ms deadline. It is recorded on its own; snap-auto is the launch after it.
+  record snap-cold "$SNAP" probe
   record snap-auto "$SNAP" probe
   snap run --shell "$SNAP" -c "$RAW" > "$W/snap-auto.raw" 2>&1 || true
   sleep 1
@@ -262,18 +265,22 @@ cmd_check() {
 import json, os, sys
 W = sys.argv[1]; F = "SANDBOX_PERMISSION_MISSING"; bad = ran = 0
 PW, BZ = "--filesystem=xdg-run/pipewire-0", "--system-talk-name=org.bluez"
-# label: (missing permissions, whether the finding fires, sound_server availability)
+AUTO = ["alsa", "hardware-observe", "kernel-module-observe", "pipewire"]
+# label: (missing permissions, whether the finding fires, the sound_server states allowed; None: any)
+# The snap runs don't list `bluez`: BlueZ doesn't run in that guest, so nothing refuses the snap, and
+# a plug is missing only on a refusal. A refused BlueZ with the service running is untested.
 want = {
-    "fp-none": (["--socket=pulseaudio", PW, BZ], True, "unknown:not_granted"),
-    "fp-pulse": ([PW, BZ], False, "read"),
-    "fp-pipewire": ([BZ], False, "read"),
-    "fp-full": ([], False, "read"),
-    "snap-auto": (["alsa", "bluez", "hardware-observe", "kernel-module-observe", "pipewire"], False, "read"),
-    "snap-full": ([], False, "read"),
+    "fp-none": (["--socket=pulseaudio", PW, BZ], True, ["unknown:not_granted"]),
+    "fp-pulse": ([PW, BZ], False, ["read"]),
+    "fp-pipewire": ([BZ], False, ["read"]),
+    "fp-full": ([], False, ["read"]),
+    "snap-cold": (AUTO, False, ["read", "unknown:timeout"]),
+    "snap-auto": (AUTO, False, ["read"]),
+    "snap-full": ([], False, ["read"]),
     "snap-noplayback": (["audio-playback"], True, None),
-    "snap-headless": ([], False, "unknown:service_not_running"),
+    "snap-headless": ([], False, ["unknown:service_not_running"]),
 }
-for label, (missing, finding, server) in want.items():
+for label, (missing, finding, servers) in want.items():
     p = os.path.join(W, label + ".summary")
     if not os.path.exists(p):
         continue
@@ -282,9 +289,11 @@ for label, (missing, finding, server) in want.items():
         s = json.load(open(p))
     except ValueError:
         print(f"{label:18} FAIL: no snapshot"); bad += 1; continue
-    got = (sorted(s["missing"]), F in s["findings"], s["layers"].get("sound_server"))
-    exp = (sorted(missing), finding, server or got[2])
-    print(f"{label:18} {'ok' if got == exp else f'FAIL: got {got}, want {exp}'}"); bad += got != exp
+    server = s["layers"].get("sound_server")
+    ok = sorted(s["missing"]) == sorted(missing) and (F in s["findings"]) == finding and (servers is None or server in servers)
+    print(f"{label:18} {'ok' if ok else 'FAIL'}: sound_server {server}" + ("" if ok else
+          f"; missing {sorted(s['missing'])}, finding {F in s['findings']}; want {servers}, {sorted(missing)}, {finding}"))
+    bad += not ok
 print(f"sandbox check: {'PASS' if ran and not bad else 'FAIL'} ({ran} runs)")
 sys.exit(bool(bad or not ran))
 PY
