@@ -303,7 +303,7 @@ fn vectors_match_the_manifest() {
     let dir = set_dir();
     let m = manifest(&dir);
     let vectors = m["vectors"].as_array().expect("vectors");
-    assert!(vectors.len() >= 21, "set 1.1 has 21 vectors");
+    assert!(vectors.len() >= 23, "set 1.2 has 23 vectors");
     for v in vectors {
         let name = v["name"].as_str().expect("name");
         let raw = read(&dir.join(v["edid"].as_str().expect("edid")));
