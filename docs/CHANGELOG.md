@@ -24,6 +24,12 @@ within v1).
 
 ### Fixed
 
+- Two connected displays of the same model no longer share the first one's identity (refinement C-05; also in
+  1.1.4). On Linux both outputs used to report the first display's serial, connector and sink key; now both
+  report the model without them, and the sink key's provenance says why. Settings stored under the old key
+  won't be found in this setup. Windows already left such a display unidentified.
+- In a snap, a plug is listed as missing only when something was refused, and a missing sound-server socket
+  no longer always means `not_granted` (refinement C-04; also in 1.1.4).
 - `SANDBOX_PERMISSION_MISSING` fires only when a *required* permission or plug is missing, and names only
   those (refinement C-03; also in 1.1.4). Optional ones stay listed in `environment.sandbox`. New rule facts:
   `g.sandbox.required_missing` and `g.sandbox.required_fixes`.

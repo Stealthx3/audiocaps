@@ -8,7 +8,8 @@
 #   flatpak  build the test app (no flatpak-builder) and probe under several permission sets
 #   snap     pack a strict snap and probe with auto-connected plugs, then with every plug
 #   headless in the snap guest, after `snap`: every plug connected, no sound server, no sound card
-#   check    fail unless the recorded runs list the right plugs and findings (either half)
+#   check    fail unless every run of the recorded half (or halves) is there, with the right plugs,
+#            finding and sound_server state
 #   summary  print the results table
 #
 # Verifies the plan's open sandbox items: /proc/asound and DRM EDID readable in Flatpak with only
@@ -280,10 +281,15 @@ want = {
     "snap-noplayback": (["audio-playback"], True, None),
     "snap-headless": ([], False, ["unknown:service_not_running"]),
 }
+path = lambda label: os.path.join(W, label + ".summary")
+# One run of a half means the whole half was meant to run: a missing one is a failure, not a skip.
+halves = {l.split("-")[0] for l in want if os.path.exists(path(l))}
 for label, (missing, finding, servers) in want.items():
-    p = os.path.join(W, label + ".summary")
-    if not os.path.exists(p):
+    p = path(label)
+    if label.split("-")[0] not in halves:
         continue
+    if not os.path.exists(p):
+        print(f"{label:18} FAIL: not recorded"); bad += 1; continue
     ran += 1
     try:
         s = json.load(open(p))
@@ -294,7 +300,7 @@ for label, (missing, finding, servers) in want.items():
     print(f"{label:18} {'ok' if ok else 'FAIL'}: sound_server {server}" + ("" if ok else
           f"; missing {sorted(s['missing'])}, finding {F in s['findings']}; want {servers}, {sorted(missing)}, {finding}"))
     bad += not ok
-print(f"sandbox check: {'PASS' if ran and not bad else 'FAIL'} ({ran} runs)")
+print(f"sandbox check: {'PASS' if ran and not bad else 'FAIL'} ({ran} runs: {' and '.join(sorted(halves)) or 'none recorded'})")
 sys.exit(bool(bad or not ran))
 PY
 }
