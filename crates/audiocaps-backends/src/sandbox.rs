@@ -5,8 +5,13 @@
 //! - Flatpak: read from `/.flatpak-info` (`[Context]` sockets, devices, filesystems and the
 //!   `[System Bus Policy]`).
 //! - Snap: a library can't run `snapctl`, so connected plugs are inferred from what the snap can
-//!   reach (the PulseAudio and PipeWire sockets, `/dev/snd`, `/sys/class/sound`). They are
-//!   reported with inferred confidence. The `bluez` plug is judged from the BlueZ backend's result.
+//!   reach (the PulseAudio and PipeWire sockets, `/proc/asound`, EDID files, `/sys/module`). They are
+//!   reported with inferred confidence. A plug counts as missing only when something was refused:
+//!   "permission denied" on a file here, or a refused connection, which the server backends report.
+//!   A source that isn't there (no server, no sound card) says nothing about the plug. The `bluez`
+//!   plug is judged from the BlueZ backend's result.
+
+use std::io;
 
 use audiocaps_model::{LayerKind, PermissionGap};
 
@@ -103,10 +108,22 @@ fn pick_snap_name(get: impl Fn(&str) -> Option<String>) -> Option<String> {
     get("SNAP_INSTANCE_NAME").or_else(|| get("SNAP_NAME"))
 }
 
+/// What reading a file says about the plug that opens it: read means connected, "permission
+/// denied" means missing, and anything else (such as "not found") says nothing.
+fn plug_from<T>(read: &io::Result<T>) -> Option<bool> {
+    match read {
+        Ok(_) => Some(true),
+        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => Some(false),
+        Err(_) => None,
+    }
+}
+
 /// Inferred connected plugs and missing plugs of a Snap app.
 pub(crate) fn snap(root: &SystemRoot) -> (Vec<String>, Vec<PermissionGap>) {
     let name = snap_name().unwrap_or_else(|| "<snap>".into());
-    let sock = |p: &str| crate::server::presence::find_socket(root, p).is_some();
+    // Sockets are visible whatever the plugs: a missing one means no server runs, and a refused
+    // connection (assemble's `live_presence`) is what shows a missing plug.
+    let sock = |p: &str| crate::server::presence::find_socket(root, p).map(|_| true);
     let fix = |plug: &str| format!("snap connect {name}:{plug}");
     let mut connected = vec![];
     let mut missing = vec![];
@@ -123,13 +140,13 @@ pub(crate) fn snap(root: &SystemRoot) -> (Vec<String>, Vec<PermissionGap>) {
     };
     let live = matches!(root, SystemRoot::Live);
     check(
-        live.then(|| sock("pulse/native")),
+        live.then(|| sock("pulse/native")).flatten(),
         "audio-playback",
         vec![LayerKind::SoundServer],
         true,
     );
     check(
-        live.then(|| sock("pipewire-0")),
+        live.then(|| sock("pipewire-0")).flatten(),
         "pipewire",
         vec![LayerKind::SoundServer],
         false,
@@ -137,7 +154,8 @@ pub(crate) fn snap(root: &SystemRoot) -> (Vec<String>, Vec<PermissionGap>) {
     // /dev/snd is visible in every snap (the device cgroup blocks it); the alsa plug's AppArmor
     // rules are what open /proc/asound.
     check(
-        live.then(|| root.read("/proc/asound/cards").is_ok()),
+        live.then(|| plug_from(&root.read("/proc/asound/cards")))
+            .flatten(),
         "alsa",
         vec![LayerKind::AlsaUserspace],
         false,
@@ -153,14 +171,15 @@ pub(crate) fn snap(root: &SystemRoot) -> (Vec<String>, Vec<PermissionGap>) {
     check(
         live.then_some(edid)
             .flatten()
-            .map(|p| root.read(&p).is_ok()),
+            .and_then(|p| plug_from(&root.read(&p))),
         "hardware-observe",
         vec![LayerKind::HostHardware, LayerKind::SinkChain],
         false,
     );
     // Driver parameters (power saving, model quirks) under /sys/module.
     check(
-        live.then(|| root.read_dir("/sys/module").is_ok()),
+        live.then(|| plug_from(&root.read_dir("/sys/module")))
+            .flatten(),
         "kernel-module-observe",
         vec![LayerKind::KernelDriver],
         false,
@@ -187,6 +206,16 @@ pub(crate) fn snap_gap(plug: &str, layers: Vec<LayerKind>, required: bool) -> Pe
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_refusal_means_a_missing_plug() {
+        let err = |k: io::ErrorKind| plug_from::<()>(&Err(k.into()));
+        assert_eq!(plug_from(&Ok(())), Some(true));
+        assert_eq!(err(io::ErrorKind::PermissionDenied), Some(false));
+        // No sound card, no server: nothing to reach, so no claim about the plug.
+        assert_eq!(err(io::ErrorKind::NotFound), None);
+        assert_eq!(err(io::ErrorKind::InvalidData), None);
+    }
 
     #[test]
     fn a_parallel_install_is_named_by_its_instance() {
