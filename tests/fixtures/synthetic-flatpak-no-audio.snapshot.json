@@ -238,11 +238,9 @@
           }
         },
         {
-          "label": "g.sandbox.missing",
+          "label": "g.sandbox.required_missing",
           "value": [
-            "--socket=pulseaudio",
-            "--filesystem=xdg-run/pipewire-0",
-            "--system-talk-name=org.bluez"
+            "--socket=pulseaudio"
           ],
           "provenance": {
             "layer": "environment",
@@ -256,7 +254,7 @@
       ],
       "confidence": "measured",
       "hint": {
-        "text": "The sandbox hides parts of the audio system (--socket=pulseaudio, --filesystem=xdg-run/pipewire-0, --system-talk-name=org.bluez): flatpak override --user --socket=pulseaudio org.example.Viewer (packagers: finish-args --socket=pulseaudio), flatpak override --user --filesystem=xdg-run/pipewire-0 org.example.Viewer (packagers: finish-args --filesystem=xdg-run/pipewire-0), flatpak override --user --system-talk-name=org.bluez org.example.Viewer (packagers: finish-args --system-talk-name=org.bluez)"
+        "text": "The sandbox hides parts of the audio system (--socket=pulseaudio): flatpak override --user --socket=pulseaudio org.example.Viewer (packagers: finish-args --socket=pulseaudio)"
       }
     }
   ]

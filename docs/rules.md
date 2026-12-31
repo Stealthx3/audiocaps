@@ -67,7 +67,7 @@ it. Packs are never fetched from the network. Quirk packs load the same way from
 | `BT_BITRATE_LIMITED` | warning | bluetooth_link | The negotiated codec or quality mode is below what both ends support. | active |
 | `BT_HEADSET_PROFILE_ACTIVE` | warning | bluetooth_link | The headset profile is active, dropping playback to voice quality. | active |
 | `NO_REALTIME` | info | whole_path | No realtime scheduling is available. | `g.realtime.available` (rlimit, rtkit, portal; phase 9) |
-| `SANDBOX_PERMISSION_MISSING` | warning | application | A layer is hidden because a Flatpak permission or Snap plug is missing; names the exact fix. | active |
+| `SANDBOX_PERMISSION_MISSING` | warning | application | A required Flatpak permission or Snap plug is missing, which hides a layer; names the exact fix. Optional ones show only in `environment.sandbox`. | active |
 | `APP_FORMAT_BELOW_SINK` | info | application | The app requests less than the path can deliver. | active |
 | `LATENCY_BUDGET_EXCEEDED` | warning | whole_path | The end-to-end latency estimate misses an app-supplied target. | active |
 
@@ -82,6 +82,7 @@ the exact findings on every fixture, and `scripts/gate-rules.sh` toggles rules o
 ## Fact catalogue
 
 System (`g.*`): `g.os.family`, `g.sandbox.kind`, `g.sandbox.missing`, `g.sandbox.fixes`,
+`g.sandbox.required_missing`, `g.sandbox.required_fixes`,
 `g.servers.read`, `g.server.any`, `g.pulse.native`, `g.clock.rate`, `g.clock.allowed_rates`,
 `g.clock.allowed_max`, `g.clock.quantum`, `g.pipewire.alsa_cards`, `g.pulse.alsa_cards`,
 `g.routing.playback_kinds`, `g.routing.capture_kinds`.
