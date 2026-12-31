@@ -8,6 +8,12 @@ within v1).
 
 ## [Unreleased]
 
+### Fixed
+
+- HDMI VSDB latency: the reserved raw values 252 to 254 read as "not given" instead of 502 to 506 ms
+  (refinement C-06, as DisplayCaps 1.1.0; edid-decode flags them invalid). 0 to 500 ms and "not supported"
+  are unchanged.
+
 ## [1.1.3] - 2026-12-24
 
 A fix for IceFin Player, within C ABI 1 and snapshot schema 1.8.0. Nothing else changes.
