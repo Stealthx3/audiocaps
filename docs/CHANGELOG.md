@@ -8,6 +8,23 @@ within v1).
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-12-31
+
+A privacy fix for `audiocaps capture` on Linux. The library, C ABI 1 and snapshot schema 1.8.0 are unchanged; only
+the command-line tool's captures differ.
+
+### Security
+
+- **A USB device's serial no longer stays in its name.** PipeWire and PulseAudio name a device
+  `alsa_card.usb-<maker>_<product>_<serial>-00`, and captures of 1.0.0 to 1.1.4 kept that name, although their
+  manifest says serials are gone. The serial's part is now `redacted-serial-N`, the same number everywhere in one
+  capture; maker and product stay readable. A capture that would still hold a serial isn't written. **If you have
+  posted a capture with a USB sound device, check it for the serial in those names** (`commands/pw-dump.json`,
+  `commands/pactl-list.json`).
+- Serials are numbered per capture instead of hashed. The hash was the same in every capture, so two captures of one
+  person could be linked. Old captures still import.
+- An address right after a word that ends in hex digits (`Pad_AA:BB:…`) is now masked too.
+
 ## [1.1.4] - 2026-12-31
 
 Fixes from the review of the three Caps libraries, within C ABI 1 and snapshot schema 1.8.0. Two of them change
