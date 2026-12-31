@@ -692,14 +692,22 @@ fn usb_devices() -> Vec<(String, String, String)> {
     let Ok(rd) = fs::read_dir("/sys/bus/usb/devices") else {
         return vec![];
     };
-    let read = |p: PathBuf| fs::read_to_string(p).ok().map(|s| s.trim_end_matches('\n').to_string());
+    let read = |p: PathBuf| {
+        fs::read_to_string(p)
+            .ok()
+            .map(|s| s.trim_end_matches('\n').to_string())
+    };
     rd.flatten()
         .filter_map(|e| {
             let d = e.path();
             // Interfaces have no vendor id of their own.
             let vendor = read(d.join("idVendor"))?;
             let product = read(d.join("idProduct"))?;
-            let or = |attr: &str, id: String| read(d.join(attr)).filter(|s| !s.trim().is_empty()).unwrap_or(id);
+            let or = |attr: &str, id: String| {
+                read(d.join(attr))
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or(id)
+            };
             Some((
                 or("manufacturer", vendor),
                 or("product", product),
