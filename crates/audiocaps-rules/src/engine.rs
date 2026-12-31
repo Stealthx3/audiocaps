@@ -299,7 +299,7 @@ fn text(v: &J) -> String {
     }
 }
 
-/// Fills `{fact.name}` placeholders.
+/// Fills `{fact.name}` placeholders; an absent fact reads as `unknown`.
 fn render(t: &str, facts: &Facts) -> String {
     let mut out = String::new();
     let mut rest = t;
@@ -311,11 +311,9 @@ fn render(t: &str, facts: &Facts) -> String {
                 let name = &after[..j];
                 match facts.get(name) {
                     Some(f) => out.push_str(&text(&f.value)),
-                    None => {
-                        out.push('{');
-                        out.push_str(name);
-                        out.push('}');
-                    }
+                    // A fact the snapshot lacks (out of scope, not readable) reads as "unknown",
+                    // never as a raw placeholder in front of the user.
+                    None => out.push_str("unknown"),
                 }
                 rest = &after[j + 1..];
             }
@@ -462,5 +460,12 @@ mod tests {
         let y = apply(&r, &f, Some(DistroFamily::Arch), 0).unwrap();
         assert_eq!(y.hint.as_ref().unwrap().text, "fix p, q");
         assert_eq!(y.hint.unwrap().distro_family, None);
+    }
+
+    #[test]
+    fn a_fact_the_snapshot_lacks_reads_as_unknown() {
+        let f = facts(json!({"a": 48000}));
+        assert_eq!(render("at {a} Hz over {b.c}.", &f), "at 48000 Hz over unknown.");
+        assert_eq!(render("an open { stays", &f), "an open { stays");
     }
 }

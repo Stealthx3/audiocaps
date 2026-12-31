@@ -22,7 +22,17 @@ fn prov(layer: LayerKind, source: Source, at: u64) -> Provenance {
 
 /// Reads the environment layer.
 pub(crate) fn environment(root: &SystemRoot, now: u64) -> EnvironmentInfo {
-    let os = ["/etc/os-release", "/usr/lib/os-release"]
+    // Inside Flatpak, /etc/os-release describes the runtime; the host's is at /run/host.
+    let candidates: &[&str] = if root.exists("/.flatpak-info") {
+        &[
+            "/run/host/os-release",
+            "/etc/os-release",
+            "/usr/lib/os-release",
+        ]
+    } else {
+        &["/etc/os-release", "/usr/lib/os-release"]
+    };
+    let os = candidates
         .iter()
         .find_map(|p| root.read_string(p).ok().map(|t| (p, t)))
         .map(|(p, text)| {
@@ -212,6 +222,42 @@ mod tests {
             ),
             "{v:?}"
         );
+    }
+
+    /// Inside Flatpak the host's os-release counts, elsewhere a stray /run/host doesn't.
+    #[test]
+    fn flatpak_reads_the_hosts_os() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/synthetic-flatpak-minimal");
+        let dir = std::env::temp_dir().join(format!("audiocaps-hostos-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("root/etc")).unwrap();
+        std::fs::create_dir_all(dir.join("root/run/host")).unwrap();
+        std::fs::copy(src.join("manifest.json"), dir.join("manifest.json")).unwrap();
+        std::fs::write(
+            dir.join("root/etc/os-release"),
+            "ID=org.freedesktop.platform\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("root/run/host/os-release"),
+            "ID=ubuntu\nID_LIKE=debian\n",
+        )
+        .unwrap();
+        let read = || match environment(&SystemRoot::fixture(&dir).unwrap(), 0).os {
+            Value::Known { value, .. } => (value.id, value.family),
+            other => panic!("{other:?}"),
+        };
+        let outside = read();
+        std::fs::write(dir.join("root/.flatpak-info"), "[Application]\n").unwrap();
+        let inside = read();
+        std::fs::remove_file(dir.join("root/run/host/os-release")).unwrap();
+        let older = read();
+        let _ = std::fs::remove_dir_all(&dir);
+        let runtime = ("org.freedesktop.platform".to_string(), DistroFamily::Other);
+        assert_eq!(outside, runtime);
+        assert_eq!(inside, ("ubuntu".to_string(), DistroFamily::Debian));
+        assert_eq!(older, runtime);
     }
 
     #[test]

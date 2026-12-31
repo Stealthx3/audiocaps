@@ -116,9 +116,10 @@ impl Edid {
         self.cta.iter().find_map(|c| c.hdmi.as_ref())
     }
 
-    /// The HDMI Forum VSDB, if any CTA block has one.
+    /// The HDMI Forum data: from the VSDB, or else the SCDB, if any CTA block has one.
     pub fn hdmi_forum(&self) -> Option<&HdmiForumVsdb> {
-        self.cta.iter().find_map(|c| c.hdmi_forum.as_ref())
+        let first = |f: fn(&CtaBlock) -> Option<&HdmiForumVsdb>| self.cta.iter().find_map(f);
+        first(|c| c.hdmi_forum.as_ref()).or_else(|| first(|c| c.hdmi_forum_scdb.as_ref()))
     }
 
     /// The speaker allocation payload, if any CTA block has one.
@@ -146,6 +147,8 @@ pub struct CtaBlock {
     pub hdmi: Option<HdmiVsdb>,
     /// HDMI Forum vendor-specific data block.
     pub hdmi_forum: Option<HdmiForumVsdb>,
+    /// The same data in an HDMI Forum sink capability data block (extended tag 0x79).
+    pub hdmi_forum_scdb: Option<HdmiForumVsdb>,
     /// OUIs of all vendor-specific data blocks (tag 3), in order.
     pub vendor_ouis: Vec<u32>,
     /// Extended tags of all extended data blocks (tag 7), in order.
@@ -190,7 +193,7 @@ impl Latency {
     }
 }
 
-/// HDMI Forum VSDB (OUI C4-5D-D8).
+/// The fields of an HDMI Forum VSDB (OUI C4-5D-D8) or sink capability data block.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct HdmiForumVsdb {
     /// Block version.
@@ -220,6 +223,7 @@ impl HdmiForumVsdb {
 
 const OUI_HDMI: u32 = 0x00_0C03;
 const OUI_HDMI_FORUM: u32 = 0xC4_5DD8;
+const EXT_HDMI_FORUM_SCDB: u8 = 0x79;
 
 fn checksum_ok(block: &[u8]) -> bool {
     block.iter().fold(0u8, |a, &b| a.wrapping_add(b)) == 0
@@ -322,7 +326,13 @@ pub fn parse_cta(blk: &[u8], index: u8) -> CtaBlock {
             }
             4 if len >= 3 => c.speaker_allocation = Some([p[0], p[1], p[2]]),
             4 if len >= 1 => c.speaker_allocation = Some([p[0], 0, 0]),
-            7 if len >= 1 => c.extended_tags.push(p[0]),
+            7 if len >= 1 => {
+                c.extended_tags.push(p[0]);
+                // The extended tag and two reserved bytes stand where the VSDB has its OUI.
+                if p[0] == EXT_HDMI_FORUM_SCDB && len >= 3 && c.hdmi_forum_scdb.is_none() {
+                    c.hdmi_forum_scdb = Some(parse_hf_vsdb(p));
+                }
+            }
             _ => {}
         }
         i = start + len;
@@ -458,6 +468,28 @@ mod tests {
         );
         assert_eq!(c.vendor_ouis, vec![OUI_HDMI, OUI_HDMI_FORUM]);
         assert_eq!(c.extended_tags, vec![15]);
+    }
+
+    /// The HDMI Forum data in its second form, a sink capability data block.
+    #[test]
+    fn hdmi_forum_sink_capability_block() {
+        let scdb = [0xE7, 0x79, 0, 0, 0x01, 0x78, 0x80, 0x60];
+        let e = parse_edid(&with_cta(&scdb)).unwrap();
+        let f = e.hdmi_forum().unwrap();
+        assert_eq!(
+            (f.version, f.max_tmds_mhz, f.scdc, f.max_frl_gbps()),
+            (1, 600, true, Some(48))
+        );
+        assert_eq!(e.cta[0].extended_tags, vec![0x79]);
+        // With both, the vendor block's data counts, whatever the order.
+        let vsdb = [0x67, 0xD8, 0x5D, 0xC4, 0x01, 0x78, 0x80, 0x30];
+        for dbc in [[scdb, vsdb].concat(), [vsdb, scdb].concat()] {
+            let e = parse_edid(&with_cta(&dbc)).unwrap();
+            assert_eq!(e.hdmi_forum().unwrap().max_frl_gbps(), Some(24));
+        }
+        // Too short to hold a field: not read as one.
+        let e = parse_edid(&with_cta(&[0xE2, 0x79, 0])).unwrap();
+        assert!(e.hdmi_forum().is_none());
     }
 
     #[test]

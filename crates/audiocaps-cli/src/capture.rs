@@ -623,6 +623,7 @@ fn capture_linux(opts: &Options) -> io::Result<PathBuf> {
         "/proc/sys/kernel/osrelease",
         "/etc/os-release",
         "/usr/lib/os-release",
+        "/run/host/os-release",
         "/.flatpak-info",
     ] {
         st.copy(Path::new(f));

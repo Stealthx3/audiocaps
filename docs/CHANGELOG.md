@@ -8,6 +8,14 @@ within v1).
 
 ## [Unreleased]
 
+### Fixed
+
+- A hint never shows a raw `{placeholder}`: a fact the snapshot lacks reads as "unknown" (refinement C-19).
+- Inside Flatpak, the environment gives the host's distribution (`/run/host/os-release`), not the runtime's, so hints
+  name the right commands (C-20). `audiocaps capture` takes that file too.
+- The HDMI Forum data is read from a sink capability data block (extended tag 0x79) too. Such a sink had no FRL rate
+  (C-27).
+
 ## [1.2.0]
 
 AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive). On Linux it has every fix of 1.1.4
