@@ -12,8 +12,8 @@ use serde_json::{Value as J, json};
 
 use audiocaps_model::{
     AccessPath, Availability, BluetoothCodec, CapabilitySet, Codec, CodecFlag, Confidence,
-    DeviceState, Endpoint, LayerDetail, LayerKind, PermissionGap, Provenance, RateSet, SampleFormat,
-    Sandbox, Snapshot, SoundServer, Source, Transport, Value,
+    DeviceState, Endpoint, LayerDetail, LayerKind, PermissionGap, Provenance, RateSet,
+    SampleFormat, Sandbox, Snapshot, SoundServer, Source, Transport, Value,
 };
 
 /// One fact.
