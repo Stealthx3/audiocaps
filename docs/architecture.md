@@ -153,8 +153,9 @@ Golden snapshots live next to each fixture as `tests/fixtures/<name>.snapshot.js
   `negotiated` per codec. Addresses are `Sensitive` (hashed on export); aliases are personal names.
 - `jack`: libjack is loaded at run time; the client opens with `JackNoStartServer`, is never
   activated, and its log output is silenced. Reported as a server state (rate, buffer, ports).
-- `sandbox`: Flatpak from `/.flatpak-info`; Snap plugs inferred (sockets, `/dev/snd` listing,
-  `/sys/class/sound`, and BlueZ refusing access). Each gap: permission, hidden layers, fix,
+- `sandbox`: Flatpak from `/.flatpak-info`; Snap plugs inferred (sockets, `/proc/asound`, EDID files,
+  `/sys/module`, and BlueZ or a sound server refusing the connection). A plug is missing only on a
+  refusal; a source that isn't there says nothing about it. Each gap: permission, hidden layers, fix,
   required or not. A layer that can't be read because of a gap says so in its detail.
 
 ## Sink chain (phase 6)

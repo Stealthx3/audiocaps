@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # AudioCaps permission template for strict snaps. Copy the plugs your app needs. AudioCaps never
 # fails without one: it reports the hidden layers as `unknown` (reason `not_granted`) and names
-# the missing plug and `snap connect` fix (SANDBOX_PERMISSION_MISSING).
+# the missing plug and `snap connect` fix in `environment.sandbox`. Without audio-playback there is
+# also a finding, SANDBOX_PERMISSION_MISSING. A plug is listed only when something was refused: with
+# no sound server or card to reach, the reason is `service_not_running` or `not_exposed` instead.
 #
 # Verified by scripts/gate-sandbox.sh (results in packaging/README.md).
 name: audiocaps-probe

@@ -7,6 +7,8 @@
 #   setup    install flatpak, snapd, PipeWire stack, rtkit; freedesktop 24.08 runtime; core24
 #   flatpak  build the test app (no flatpak-builder) and probe under several permission sets
 #   snap     pack a strict snap and probe with auto-connected plugs, then with every plug
+#   headless in the snap guest, after `snap`: every plug connected, no sound server, no sound card
+#   check    fail unless the recorded runs list the right plugs and findings (either half)
 #   summary  print the results table
 #
 # Verifies the plan's open sandbox items: /proc/asound and DRM EDID readable in Flatpak with only
@@ -222,6 +224,70 @@ PY
   snap run --shell "$SNAP" -c "$RAW" > "$W/snap-full.raw" 2>&1 || true
   sleep 1
   denials "$t_full" > "$W/snap-denials.txt"
+  # The one required plug, refused while the server runs: a finding with its fix.
+  sudo snap disconnect "$SNAP:audio-playback"
+  record snap-noplayback "$SNAP" probe
+  sudo snap connect "$SNAP:audio-playback"
+}
+
+# Every plug connected and nothing to reach: no plug may be listed as missing (refinement C-04).
+cmd_headless() {
+  local units=(pipewire.socket pipewire-pulse.socket wireplumber.service pipewire-pulse.service pipewire.service)
+  restore() {
+    sudo modprobe snd-hda-intel || true
+    systemctl --user start pipewire.socket pipewire-pulse.socket wireplumber.service || true
+  }
+  trap restore EXIT
+  systemctl --user stop "${units[@]}"
+  # systemd leaves the socket files behind.
+  rm -f "$XDG_RUNTIME_DIR"/pipewire-0* "$XDG_RUNTIME_DIR/pulse/native"
+  pkill -f "cec-follower -d1" || true
+  sudo modprobe -r vivid 2>/dev/null || true
+  # Unload the sound modules until none is left, users first.
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    mods="$(lsmod | awk '$1 ~ /^snd|^soundcore$/ && $3 == 0 {print $1}')"
+    [ -n "$mods" ] || break
+    for m in $mods; do sudo rmmod "$m" 2>/dev/null || true; done
+  done
+  if [ -e /proc/asound/cards ] || [ -S "$XDG_RUNTIME_DIR/pipewire-0" ] || [ -S "$XDG_RUNTIME_DIR/pulse/native" ]; then
+    echo "headless: FAIL: a sound card driver or a server socket is still there"; lsmod | grep '^snd' || true; exit 1
+  fi
+  snap connections "$SNAP" > "$W/snap-headless.connections"
+  record snap-headless "$SNAP" probe
+  snap run --shell "$SNAP" -c "$RAW" > "$W/snap-headless.raw" 2>&1 || true
+}
+
+cmd_check() {
+  python3 - "$W" <<'PY'
+import json, os, sys
+W = sys.argv[1]; F = "SANDBOX_PERMISSION_MISSING"; bad = ran = 0
+PW, BZ = "--filesystem=xdg-run/pipewire-0", "--system-talk-name=org.bluez"
+# label: (missing permissions, whether the finding fires, sound_server availability)
+want = {
+    "fp-none": (["--socket=pulseaudio", PW, BZ], True, "unknown:not_granted"),
+    "fp-pulse": ([PW, BZ], False, "read"),
+    "fp-pipewire": ([BZ], False, "read"),
+    "fp-full": ([], False, "read"),
+    "snap-auto": (["alsa", "bluez", "hardware-observe", "kernel-module-observe", "pipewire"], False, "read"),
+    "snap-full": ([], False, "read"),
+    "snap-noplayback": (["audio-playback"], True, None),
+    "snap-headless": ([], False, "unknown:service_not_running"),
+}
+for label, (missing, finding, server) in want.items():
+    p = os.path.join(W, label + ".summary")
+    if not os.path.exists(p):
+        continue
+    ran += 1
+    try:
+        s = json.load(open(p))
+    except ValueError:
+        print(f"{label:18} FAIL: no snapshot"); bad += 1; continue
+    got = (sorted(s["missing"]), F in s["findings"], s["layers"].get("sound_server"))
+    exp = (sorted(missing), finding, server or got[2])
+    print(f"{label:18} {'ok' if got == exp else f'FAIL: got {got}, want {exp}'}"); bad += got != exp
+print(f"sandbox check: {'PASS' if ran and not bad else 'FAIL'} ({ran} runs)")
+sys.exit(bool(bad or not ran))
+PY
 }
 
 cmd_summary() {
@@ -256,4 +322,4 @@ else:
   for e in "$W"/*.err; do [ -s "$e" ] && { echo "== $(basename "$e")"; tail -3 "$e"; }; done; true
 }
 
-"cmd_${1:?setup|flatpak|snap|summary}"
+"cmd_${1:?setup|flatpak|snap|headless|check|summary}"
