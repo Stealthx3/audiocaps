@@ -10,12 +10,13 @@ use std::time::{Duration, Instant};
 
 use libpulse_binding as pa;
 use pa::callbacks::ListResult;
-use pa::context::{Context, FlagSet, State as CtxState};
-use pa::mainloop::standard::{IterateResult, Mainloop};
+use pa::context::{FlagSet, State as CtxState};
+use pa::mainloop::standard::IterateResult;
 use pa::operation::{Operation, State as OpState};
 use pa::proplist::Proplist;
 use pa::volume::{ChannelVolumes, Volume};
 
+use super::pulse_context::{Created, Creation};
 use super::{
     Device, Format, FormatRange, Node, NodeDir, Profile, Route, ServerDump, ServerKind, kept,
 };
@@ -31,10 +32,15 @@ struct Acc {
     active_ports: Vec<(u32, String)>,
 }
 
+enum Link {
+    /// The context is being created; then it connects to the server named here.
+    Creating(Creation, Option<String>),
+    Open(Created),
+}
+
 /// A live connection being read.
 pub struct PulseSession {
-    mainloop: Mainloop,
-    context: Context,
+    link: Link,
     acc: Rc<RefCell<Acc>>,
     ops: Vec<Box<dyn OpDone>>,
     started: bool,
@@ -54,19 +60,10 @@ impl<F: ?Sized> OpDone for Operation<F> {
 
 impl PulseSession {
     /// Starts connecting to `server` (`None`: libpulse's default). Call only after
-    /// [`super::presence::pulse`] allowed it.
+    /// [`super::presence::pulse`] allowed it. Nothing blocks here: [`Self::step`] goes on with it.
     pub fn connect(server: Option<&str>) -> Result<Self, String> {
-        let mainloop = Mainloop::new().ok_or("pa_mainloop_new failed")?;
-        let mut props = Proplist::new().ok_or("pa_proplist_new failed")?;
-        let _ = props.set_str(pa::proplist::properties::APPLICATION_NAME, "audiocaps");
-        let mut context = Context::new_with_proplist(&mainloop, "audiocaps", &props)
-            .ok_or("pa_context_new failed")?;
-        context
-            .connect(server, FlagSet::NOAUTOSPAWN, None)
-            .map_err(|e| e.to_string().unwrap_or_else(|| "connect failed".into()))?;
         Ok(Self {
-            mainloop,
-            context,
+            link: Link::Creating(Creation::new(), server.map(String::from)),
             acc: Rc::new(RefCell::new(Acc::default())),
             ops: vec![],
             started: false,
@@ -75,11 +72,32 @@ impl PulseSession {
         })
     }
 
+    /// Creates the context and starts its connection. `false`: not there after `slice`.
+    fn open(&mut self, slice: Duration) -> Result<bool, String> {
+        let Link::Creating(creation, server) = &mut self.link else {
+            return Ok(true);
+        };
+        let Some(mut c) = creation.poll(slice)? else {
+            return Ok(false);
+        };
+        c.context
+            .connect(server.as_deref(), FlagSet::NOAUTOSPAWN, None)
+            .map_err(|e| e.to_string().unwrap_or_else(|| "connect failed".into()))?;
+        self.link = Link::Open(c);
+        Ok(true)
+    }
+
     /// Runs the loop for up to `slice`. Returns `true` when every query has answered.
     pub fn step(&mut self, slice: Duration) -> Result<bool, String> {
         let until = Instant::now() + slice;
+        if !self.open(slice)? {
+            return Ok(false);
+        }
         loop {
-            match self.mainloop.iterate(false) {
+            let Link::Open(c) = &mut self.link else {
+                return Ok(false);
+            };
+            match c.mainloop.iterate(false) {
                 IterateResult::Quit(_) | IterateResult::Err(_) => {
                     return Err("PulseAudio main loop failed".into());
                 }
@@ -87,9 +105,9 @@ impl PulseSession {
                 IterateResult::Success(0) => std::thread::sleep(Duration::from_micros(200)),
                 IterateResult::Success(_) => {}
             }
-            match self.context.get_state() {
+            match c.context.get_state() {
                 CtxState::Failed | CtxState::Terminated => {
-                    return Err(self.context.errno().to_string().unwrap_or_default());
+                    return Err(c.context.errno().to_string().unwrap_or_default());
                 }
                 CtxState::Ready if !self.started => self.start(),
                 _ => {}
@@ -105,8 +123,9 @@ impl PulseSession {
     }
 
     fn start(&mut self) {
+        let Link::Open(c) = &self.link else { return };
         self.started = true;
-        let intro = self.context.introspect();
+        let intro = c.context.introspect();
         let a = self.acc.clone();
         self.ops.push(Box::new(intro.get_server_info(move |i| {
             let mut a = a.borrow_mut();
@@ -276,29 +295,35 @@ impl PulseSession {
 impl PulseSession {
     /// Subscribes to sink, source, card and server events (call once the read is done).
     pub fn subscribe(&mut self) {
+        let Link::Open(link) = &mut self.link else {
+            return;
+        };
         if self.subscribed {
             return;
         }
         self.subscribed = true;
         let c = self.changed.clone();
-        self.context
+        link.context
             .set_subscribe_callback(Some(Box::new(move |_f, _op, _idx| *c.borrow_mut() = true)));
         use pa::context::subscribe::InterestMaskSet as M;
-        let _op = self
+        let _op = link
             .context
             .subscribe(M::SINK | M::SOURCE | M::CARD | M::SERVER, |_| {});
     }
 
     /// Pumps events without blocking. Fails when the connection is gone.
     pub fn pump(&mut self) -> Result<(), String> {
+        let Link::Open(c) = &mut self.link else {
+            return Ok(());
+        };
         loop {
-            match self.mainloop.iterate(false) {
+            match c.mainloop.iterate(false) {
                 IterateResult::Success(0) => return Ok(()),
                 IterateResult::Success(_) => {}
                 _ => return Err("PulseAudio main loop failed".into()),
             }
             if matches!(
-                self.context.get_state(),
+                c.context.get_state(),
                 CtxState::Failed | CtxState::Terminated
             ) {
                 return Err("PulseAudio connection lost".into());
@@ -321,7 +346,9 @@ impl PulseSession {
 
 impl Drop for PulseSession {
     fn drop(&mut self) {
-        self.context.disconnect();
+        if let Link::Open(c) = &mut self.link {
+            c.context.disconnect();
+        }
     }
 }
 
