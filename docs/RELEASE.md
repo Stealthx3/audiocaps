@@ -56,6 +56,8 @@ and libpulse dynamically; libjack is loaded lazily when present.
 4. `git tag -s v1.0.0` (or `-a`), then push `main` and the tag.
 5. Create the GitHub release from the `[1.0.0]` changelog section, and attach the tarball and
    `.sha256`.
+   To fetch the archive from a CI run, give `gh run download` a folder by its full path
+   (`-D /full/path`): gh 2.46 refuses the current folder (`.`) with "would result in path traversal".
 
 ## After 1.0
 
