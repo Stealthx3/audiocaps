@@ -57,6 +57,8 @@ it. Packs are never fetched from the network. Quirk packs load the same way from
 | `CLIENT_SERVER_SKEW` | info | application | The app's client library version differs from the host server's (common in sandboxes). | waits for `g.client.pipewire_version` |
 | `ALSA_PLUGIN_CONVERSION` | info | alsa | The default device routes through dmix, plug or softvol conversions. | active |
 | `DEVICE_BUSY_NO_SERVER` | warning | alsa | Another process holds the hardware device directly; read-only values are used instead. | active |
+| `DEVICE_NO_ACCESS` | warning | alsa | The sound device exists, but this account may not open it: not in the audio group, and no access from the desktop session. | active |
+| `CEC_NO_ACCESS` | info | sink_chain | The CEC adapter exists, but this account may not open it: not in the group that owns it, usually video. | active |
 | `HOST_LIMITS_SINK` | warning | driver_host | The sink accepts more than the host pin or device can send. | active |
 | `HBR_UNSUPPORTED_PATH` | warning | driver_host | An HBR format is advertised but the pin or driver can't carry it. | active |
 | `USB_BANDWIDTH_LIMITED` | info | driver_host | USB class or bus speed caps rate or channels below the device's claims. | waits for `e.usb.claimed_max_rate (descriptor clock ranges)` |
@@ -96,6 +98,7 @@ Endpoint (`e.*`):
 
 - identity: `e.class`, `e.direction`, `e.transport`
 - driver: `e.jack.plugged`, `e.driver.module`, `e.driver.power_save`
+- access: `e.alsa.blocked`, `e.sink.cec_blocked` (`permission_denied`, or absent)
 - sink: `e.sink.present`, `e.sink.key`, `e.sink.changed`, `e.sink.codecs`, `e.sink.compressed`,
   `e.sink.atmos_codecs`, `e.sink.hbr_codecs`, `e.sink.max_channels`, `e.sink.max_rate`,
   `e.sink.max_bits`, `e.sink.downstream_known`, `e.sink.downstream_codecs`,

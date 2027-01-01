@@ -782,12 +782,14 @@ impl Ctx<'_> {
             let why = dump
                 .adapters
                 .iter()
-                .find_map(|a| a.skipped.clone())
-                .unwrap_or_else(|| "no CEC adapter on this connector".into());
-            // A node that exists but can't be opened is a permission matter (a strict snap has
-            // no interface for /dev/cec*; Flatpak needs --device=all).
+                .find_map(|a| a.skipped.clone().map(|why| (why, a.node.as_str())));
+            let (why, node) =
+                why.unwrap_or_else(|| ("no CEC adapter on this connector".into(), ""));
+            // A node that exists but can't be opened is a permission matter: the group that owns
+            // it, usually `video`. (In a sandbox the bus isn't read at all, see `read_cec`.)
             let reason = if why.contains("os error 1)") || why.contains("os error 13)") {
-                UnknownReason::NotGranted
+                let node = format!("/dev/{node}");
+                crate::access::refused(self.root, &node, crate::access::READ_WRITE)
             } else {
                 UnknownReason::NotExposed
             };

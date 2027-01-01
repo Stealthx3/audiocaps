@@ -70,11 +70,7 @@ fn unknown(method: &str, reason: UnknownReason, detail: String) -> RealtimeMetho
 
 #[cfg(target_os = "linux")]
 fn denied(e: &zbus::Error) -> UnknownReason {
-    if e.to_string().contains("AccessDenied") {
-        UnknownReason::NotGranted
-    } else {
-        UnknownReason::ReadError
-    }
+    crate::access::bus_reason(&e.to_string(), UnknownReason::ReadError)
 }
 
 /// Reads one `i32` property with `Properties.Get` (rtkit has no `GetAll`, so no property cache).
@@ -113,11 +109,8 @@ async fn rtkit(now: u64) -> RealtimeMethod {
     let conn = match zbus::Connection::system().await {
         Ok(c) => c,
         Err(e) => {
-            return unknown(
-                "rtkit",
-                UnknownReason::NotGranted,
-                format!("no access to the system bus: {e}"),
-            );
+            let why = format!("no access to the system bus: {e}");
+            return unknown("rtkit", crate::access::no_bus(&why), why);
         }
     };
     let Ok(dbus) = zbus::fdo::DBusProxy::new(&conn).await else {

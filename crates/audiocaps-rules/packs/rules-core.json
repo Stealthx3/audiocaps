@@ -493,6 +493,46 @@
       }
     },
     {
+      "code": "DEVICE_NO_ACCESS",
+      "severity": "warning",
+      "hop": "alsa",
+      "scope": "endpoint",
+      "description": "The sound device exists, but this account may not open it: not in the audio group, and no access from the desktop session.",
+      "when": {
+        "eq": [
+          "e.alsa.blocked",
+          "permission_denied"
+        ]
+      },
+      "evidence": [
+        "e.alsa.blocked"
+      ],
+      "hint": {
+        "generic": "Your account may not open this sound device, so its formats can't be read. A user signed in at the computer itself normally has access. Otherwise add your account to the group that owns /dev/snd, usually audio (sudo usermod -aG audio <your user name>), then sign out and in again."
+      },
+      "once": true
+    },
+    {
+      "code": "CEC_NO_ACCESS",
+      "severity": "info",
+      "hop": "sink_chain",
+      "scope": "endpoint",
+      "description": "The CEC adapter exists, but this account may not open it: not in the group that owns it, usually video.",
+      "when": {
+        "eq": [
+          "e.sink.cec_blocked",
+          "permission_denied"
+        ]
+      },
+      "evidence": [
+        "e.sink.cec_blocked"
+      ],
+      "hint": {
+        "generic": "Your account may not open the HDMI-CEC adapter, so the devices behind the display can't be identified. Add your account to the group that owns /dev/cec0, usually video (sudo usermod -aG video <your user name>), then sign out and in again."
+      },
+      "once": true
+    },
+    {
       "code": "HOST_LIMITS_SINK",
       "severity": "warning",
       "hop": "driver_host",

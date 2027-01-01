@@ -14,6 +14,7 @@
 //!
 //! - [`wasapi`]: the Windows backend (WASAPI, device topology, SetupAPI).
 
+mod access;
 pub mod alsa;
 mod assemble;
 pub mod bluez;

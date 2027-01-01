@@ -199,3 +199,71 @@ fn scope_without_findings_computes_none() {
             .all(|e| e.effective.is_empty() && e.paths.is_empty())
     );
 }
+
+/// A capture of a machine whose account may not open the sound devices: the reason names the account
+/// and a finding names the group. The same refusals in a snap are the sandbox's.
+#[test]
+fn a_closed_device_is_the_account_outside_a_sandbox() {
+    use audiocaps_model::{Availability, LayerKind, UnknownReason};
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/lab-alsa-only");
+    let read = |f: &str| -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(src.join(f)).unwrap()).unwrap()
+    };
+    let mut alsa = read("commands/alsa.json");
+    for card in alsa["cards"].as_array_mut().unwrap() {
+        card["controls"] = serde_json::Value::Null;
+        card["controls_error"] = "ALSA function 'snd_hctl_open' failed: EACCES".into();
+        for pcm in card["pcms"].as_array_mut().unwrap() {
+            pcm["result"] = serde_json::json!({
+                "result": "error", "errno": 13, "message": "Permission denied"
+            });
+        }
+    }
+    for (snap, want) in [
+        (false, UnknownReason::PermissionDenied),
+        (true, UnknownReason::NotGranted),
+    ] {
+        let dir =
+            std::env::temp_dir().join(format!("audiocaps-closed-{snap}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("commands")).unwrap();
+        copy(&src.join("root"), &dir.join("root"));
+        let mut manifest = read("manifest.json");
+        manifest["sandbox"]["snap"] = snap.into();
+        std::fs::write(dir.join("manifest.json"), manifest.to_string()).unwrap();
+        std::fs::write(dir.join("commands/alsa.json"), alsa.to_string()).unwrap();
+        let s = probe_with(
+            &SystemRoot::fixture(&dir).unwrap(),
+            &ProbeScope::everything(),
+            &ProbeOptions::unbounded(),
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        let reasons: Vec<_> = s
+            .endpoints
+            .iter()
+            .filter(|e| e.id.0.contains("/pcm"))
+            .flat_map(|e| &e.layers)
+            .filter(|l| l.layer == LayerKind::AlsaUserspace)
+            .map(|l| match &l.availability {
+                Availability::Unknown { reason, .. } => Some(*reason),
+                _ => None,
+            })
+            .collect();
+        assert!(!reasons.is_empty());
+        assert!(reasons.iter().all(|r| *r == Some(want)), "{reasons:?}");
+        let n = codes(&s).get("DEVICE_NO_ACCESS").copied();
+        assert_eq!(n, (!snap).then_some(1), "one finding, and only for the account");
+    }
+}
+
+fn copy(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap().flatten() {
+        let (p, t) = (e.path(), to.join(e.file_name()));
+        if p.is_dir() {
+            copy(&p, &t);
+        } else {
+            std::fs::copy(&p, &t).unwrap();
+        }
+    }
+}

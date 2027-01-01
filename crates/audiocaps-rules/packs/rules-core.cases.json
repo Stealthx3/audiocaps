@@ -941,6 +941,31 @@
       "silent": [
         "NOT_BIT_PERFECT"
       ]
+    },
+    {
+      "name": "sound device closed to this account",
+      "facts": {
+        "e.alsa.blocked": "permission_denied"
+      },
+      "fires": [
+        "DEVICE_NO_ACCESS"
+      ],
+      "silent": [
+        "CEC_NO_ACCESS"
+      ]
+    },
+    {
+      "name": "CEC adapter closed to this account",
+      "facts": {
+        "e.sink.cec_blocked": "permission_denied",
+        "e.sink.downstream_known": false
+      },
+      "fires": [
+        "CEC_NO_ACCESS"
+      ],
+      "silent": [
+        "DEVICE_NO_ACCESS"
+      ]
     }
   ]
 }

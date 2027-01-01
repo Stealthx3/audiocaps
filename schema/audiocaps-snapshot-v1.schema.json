@@ -810,6 +810,11 @@
           "description": "A sound server manages the device, so it is never opened directly; the value is read\nthrough the server instead.",
           "type": "string",
           "const": "managed_by_server"
+        },
+        {
+          "description": "The file permissions keep this account out, for example because it isn't in the group that\nowns the device node. Not a sandbox: that is `not_granted` (schema 1.10.0).",
+          "type": "string",
+          "const": "permission_denied"
         }
       ]
     },

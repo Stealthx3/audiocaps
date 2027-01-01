@@ -111,6 +111,9 @@ pub enum UnknownReason {
     /// A sound server manages the device, so it is never opened directly; the value is read
     /// through the server instead.
     ManagedByServer,
+    /// The file permissions keep this account out, for example because it isn't in the group that
+    /// owns the device node. Not a sandbox: that is `not_granted` (schema 1.10.0).
+    PermissionDenied,
 }
 
 /// Where and when a value was read.
