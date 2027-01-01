@@ -78,6 +78,11 @@ fn permissions_allow(path: &str, want: u16) -> bool {
         .map(|g| g.as_raw())
         .collect();
     groups.push(getegid().as_raw());
+    let overflow = std::fs::read_to_string("/proc/sys/kernel/overflowgid")
+        .ok()
+        .and_then(|s| s.trim().parse().ok())
+        .unwrap_or(65534);
+    mapped(&mut groups, overflow);
     allows(
         want,
         (st.mode(), st.uid(), st.gid()),
@@ -103,6 +108,14 @@ fn read_acl(path: &str) -> Option<Vec<(u16, u16, u32)>> {
         )
     };
     parse_acl(buf.get(..usize::try_from(n).ok()?)?)
+}
+
+/// Drops the overflow id. In a user namespace (Flatpak's bubblewrap) every group that isn't mapped
+/// shows as that id, the account's and the file's alike, so a match on it says nothing. Such a
+/// refusal is then the account's: a Flatpak without the device doesn't have the node at all.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn mapped(groups: &mut Vec<u32>, overflow: u32) {
+    groups.retain(|g| *g != overflow);
 }
 
 /// Version 2 header, then 8-byte entries: tag u16, permissions u16, id u32 (little-endian).
@@ -205,6 +218,28 @@ mod tests {
         assert!(allows(READ, world, 1000, &[1000], None));
         // World-readable files (`/proc`, `/sys`): a refusal there is the sandbox's.
         assert!(allows(READ, (0o100444, 0, 0), 1000, &[1000], None));
+    }
+
+    #[test]
+    fn an_unmapped_group_is_no_match() {
+        // As seen in a Flatpak: the node belongs to an unmapped owner and group, and so do all of
+        // the account's groups but its own.
+        const OVERFLOW: u32 = 65534;
+        let node = (0o20660, OVERFLOW, OVERFLOW);
+        let acl = [
+            (0x04, 6, u32::MAX),
+            (0x08, 6, OVERFLOW),
+            (0x10, 6, u32::MAX),
+        ];
+        let mut groups = vec![OVERFLOW, OVERFLOW, 1000];
+        assert!(allows(READ, node, 1000, &groups, None), "the wrong match");
+        mapped(&mut groups, OVERFLOW);
+        assert_eq!(groups, [1000]);
+        assert!(!allows(READ, node, 1000, &groups, None));
+        assert!(!allows(READ, node, 1000, &groups, Some(&acl)));
+        // The seat's ACL names the account itself, which is mapped.
+        let seat = [(0x02, 6, 1000), (0x04, 6, u32::MAX), (0x10, 6, u32::MAX)];
+        assert!(allows(READ_WRITE, node, 1000, &groups, Some(&seat)));
     }
 
     #[test]
