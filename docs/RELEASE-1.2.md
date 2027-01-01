@@ -1,10 +1,10 @@
 # AudioCaps 1.2 — Windows (WS3)
 
-Status: **not tagged yet** (31 Dec 2026). This page said "released on 30 Dec", but no tag or release was made. 1.2.0
-now also carries the 1.1.4 fixes, the two Windows fixes of the release review and the Visual C++ runtime built in.
-It is tagged as described under [How it is released](#how-it-is-released), after the maintainer's test on a
-Windows PC. The plan and design are in [WINDOWS.md](WINDOWS.md), and the tasks in
-[PLAN.md](PLAN.md) (Phase 11).
+Status: **on hold, not tagged** (31 Dec 2026), until the maintainer's test on a Windows PC. The approval of 30 Dec
+this page once named no longer counts, and no tag or release was made on it. 1.2.0 now also carries the 1.1.4 fixes,
+the two Windows fixes of the release review and the Visual C++ runtime built in. After the test it is tagged as
+described under [How it is released](#how-it-is-released). The plan and design are in [WINDOWS.md](WINDOWS.md), and
+the tasks in [PLAN.md](PLAN.md) (Phase 11).
 
 ## What 1.2 adds
 
