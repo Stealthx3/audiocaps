@@ -15,6 +15,8 @@ within v1).
   name the right commands (C-20). `audiocaps capture` takes that file too.
 - The HDMI Forum data is read from a sink capability data block (extended tag 0x79) too. Such a sink had no FRL rate
   (C-27).
+- zbus is now 6.12, past RUSTSEC-2026-0752: a D-Bus service could deadlock. AudioCaps is only a client, so earlier
+  releases aren't affected.
 
 ## [1.2.0]
 

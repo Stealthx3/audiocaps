@@ -29,8 +29,8 @@ alsa = "0.12"
 pipewire = "0.10"
 libpulse-binding = { version = "2.30", default-features = false }
 jack = { version = "0.14", default-features = false, features = ["dynamic_loading"] }
-# 6.10 is the first zbus without RUSTSEC-2026-0740.
-zbus = "6.10"
+# 6.12 is the first zbus 6 without RUSTSEC-2026-0752 (6.10: RUSTSEC-2026-0740).
+zbus = "6.12"
 # bluez.rs and realtime.rs call `zruntime::block_on`, which is behind zruntime's `helper` feature. zbus up to
 # 6.9 turned it on for the whole build; 6.10 and later use zruntime 0.3 and don't, so it's declared here.
 zruntime = { version = "0.2", features = ["helper"] }
