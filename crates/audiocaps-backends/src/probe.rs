@@ -1157,14 +1157,16 @@ impl Task<Results> for ServerTask<'_> {
 
 type Fill = Box<dyn FnOnce(&mut Results) + Send>;
 
+/// Reports a backend that gave no answer: `timeout` past its deadline, else `internal`.
+type OnFailure<'a> = Box<dyn Fn(&mut Results, UnknownReason) + 'a>;
+
 /// A backend whose read is one blocking library call (libjack, D-Bus, CEC ioctls). It runs on a
 /// helper thread so it can't hold up the other backends; the executor only polls for the result.
 /// Past its deadline the result is dropped and the helper finishes in the background.
 struct OneShot<'a> {
     backend: Backend,
     run: Option<Fill>,
-    /// Reports a backend that gave no answer: `timeout` past its deadline, else `internal`.
-    on_failure: Box<dyn Fn(&mut Results, UnknownReason) + 'a>,
+    on_failure: OnFailure<'a>,
     rx: Option<std::sync::mpsc::Receiver<Results>>,
     /// Results received, applied in `finish`.
     pending: Option<Results>,
