@@ -11,7 +11,7 @@ within v1).
 ## [1.2.0]
 
 AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive). On Linux it has every fix of 1.1.4
-(below); only what `audiocaps capture` writes differs besides.
+(below) and the memory fix of 1.1.6; besides, only what `audiocaps capture` writes differs.
 
 ### Added
 
@@ -94,6 +94,14 @@ AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive). On Linux
 - `scripts/gate-sandbox.sh check` fails when a run is missing; before, it passed with whatever runs existed.
 - `scripts/check-passive.sh` fails with a message when its command is missing, fails or opens no file. A missing
   command already stopped it, but silently.
+
+### Fixed
+
+- **Closing a PipeWire session wrote to memory that was already freed**, on every probe on Linux with PipeWire running and
+  since 1.0.0. In an app with several threads that could damage other data and crash the app. Each such probe also lost
+  the memory of the objects it had read. Also in 1.1.6.
+- zbus is now 6.12, past RUSTSEC-2026-0752: a D-Bus service could deadlock. AudioCaps is only a client, so earlier
+  releases aren't affected.
 
 ## [1.1.4] - 2026-12-31
 
