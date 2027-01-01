@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # Publishes a GitHub release when a version tag is pushed. Nothing is built here: it takes the two packages
-# from the tagged commit's CI run on main, which must have passed, and checks them against the tag.
+# from the tagged commit's own CI run on main or a release/* branch, which must have passed, and checks them
+# against the tag.
 # Tags are the maintainer's to push; docs/release-notes/<tag>.md must exist.
 name: Release
 on:
@@ -24,11 +25,13 @@ jobs:
           [ "$TAG" = "v$version" ] || { echo "tag $TAG, version $version"; exit 1; }
           [ -f "docs/release-notes/$TAG.md" ] || { echo "no docs/release-notes/$TAG.md"; exit 1; }
           echo "VERSION=$version" >> "$GITHUB_ENV"
-      - name: Take the packages from this commit's passed CI run on main
+      - name: Take the packages from this commit's passed CI run on main or a release branch
         run: |
           sha="$(git rev-parse HEAD)"
-          run="$(gh run list --workflow ci.yml --branch main --commit "$sha" --status success --json databaseId --jq '.[0].databaseId')"
-          [ -n "$run" ] || { echo "no passed CI run on main for $sha"; exit 1; }
+          # Only runs of a push: a pull request's run builds another commit, and its branch name can be anyone's.
+          run="$(gh run list --workflow ci.yml --event push --commit "$sha" --status success --json databaseId,headBranch \
+            --jq '[.[] | select(.headBranch == "main" or (.headBranch | startswith("release/")))][0].databaseId // empty')"
+          [ -n "$run" ] || { echo "no passed CI run on main or a release branch for $sha"; exit 1; }
           echo "CI run $run"
           gh run download "$run" --name audiocaps-windows-x86_64 --dir dist
           gh run download "$run" --name audiocaps-linux-x86_64 --dir dist
