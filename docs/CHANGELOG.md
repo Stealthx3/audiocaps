@@ -23,13 +23,13 @@ Snapshot schema 1.10.0 (additive), C ABI 1.
 ### Fixed
 
 - A hint never shows a raw `{placeholder}`: a fact the snapshot lacks reads as "unknown" (refinement C-19).
+- A panic no longer ends a watch unseen. The app gets an update with the last snapshot, its layers `unknown` with the
+  reason `internal`, and the next change probes again. If the watch can't go on, its last update has
+  `"watch_ended": true` in the diff.
 - Inside Flatpak, the environment gives the host's distribution (`/run/host/os-release`), not the runtime's, so hints
   name the right commands (C-20). `audiocaps capture` takes that file too.
 - The HDMI Forum data is read from a sink capability data block (extended tag 0x79) too. Such a sink had no FRL rate
   (C-27).
-- A panic no longer ends a watch unseen. The app gets an update with the last snapshot, its layers `unknown` with the
-  reason `internal`, and the next change probes again. If the watch can't go on, its last update has
-  `"watch_ended": true` in the diff.
 
 ## [1.2.0]
 
