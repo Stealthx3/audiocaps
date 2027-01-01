@@ -125,6 +125,12 @@ mode at most 32 undelivered updates are kept; if you fall further behind, the ol
 bounded by the deadlines, so free a watch with `"deadline_ms": 0` off your UI thread. A `mode`
 other than the two constants is an error.
 
+A failure inside the library doesn't stop a watch (since 1.3). You get an update with the last
+snapshot, its `layers` turned to `unknown` with the reason `internal`; the endpoints keep the values
+last read. The next change probes again, and the update after the failure arrives even if nothing else
+changed. If the watch can't go on, its last update's diff has `watch_ended` with the reason in words, as in
+InputCaps: free the watch and start a new one. The field is absent otherwise.
+
 ## Language notes
 
 ### C and C++

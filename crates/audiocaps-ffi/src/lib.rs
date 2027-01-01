@@ -641,7 +641,9 @@ pub unsafe extern "C" fn ac_can_play(
 
 /// Watches `scope_json` with `options_json` and delivers each new snapshot with its diff to `cb`.
 /// The first delivery is the initial snapshot. `mode` is [`AC_WATCH_THREAD`] or
-/// [`AC_WATCH_DISPATCH`]. Returns a watch to free with [`ac_watch_free`], or NULL on error.
+/// [`AC_WATCH_DISPATCH`]. If a probe fails inside the library, the update has the last snapshot with
+/// its layers `unknown` (`internal`), and the next change probes again. If the watch can't go on, its
+/// last update's diff has `watch_ended` with the reason; still free it. Returns a watch to free with [`ac_watch_free`], or NULL on error.
 ///
 /// # Safety
 /// `ctx` must be a valid context; strings NULL or valid; `cb` valid for the watch's lifetime and,
@@ -706,7 +708,13 @@ pub unsafe extern "C" fn ac_watch_new(
         .name("audiocaps-events".into())
         .spawn(move || {
             while !st.load(Ordering::SeqCst) {
-                let Some(ev) = watch.recv_timeout(Duration::from_millis(100)) else {
+                let wait = Duration::from_millis(100);
+                let Some(ev) = watch.recv_timeout(wait) else {
+                    // An ended watch answers at once. This thread stays for the app's fd: closing the
+                    // other end would make it readable for good.
+                    if watch.has_ended() {
+                        thread::sleep(wait);
+                    }
                     continue;
                 };
                 let diff = CString::new(serde_json::to_string(&ev.diff).unwrap_or_default())

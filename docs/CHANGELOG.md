@@ -31,6 +31,12 @@ Snapshot schema 1.10.0 (additive), C ABI 1.
 ### Fixed
 
 - A hint never shows a raw `{placeholder}`: a fact the snapshot lacks reads as "unknown" (refinement C-19).
+- A panic no longer ends a watch unseen. The app gets an update with the last snapshot, its layers `unknown` with the
+  reason `internal`, and the next change probes again. If the watch can't go on, its last update's diff has
+  `watch_ended` with the reason, and `audiocaps watch` ends with an error. Before, the app heard nothing more and one of
+  the library's threads kept a processor core busy.
+- A watch on Linux notices sound cards again after the last one was unplugged, and the first card of a PC that had none
+  when the watch started. Both went unseen unless a sound server reported them.
 - Inside Flatpak, the environment gives the host's distribution (`/run/host/os-release`), not the runtime's, so hints
   name the right commands (C-20). `audiocaps capture` takes that file too.
 - Another sound card that comes back under the same number and name (two docks or external GPUs of one make) no longer
