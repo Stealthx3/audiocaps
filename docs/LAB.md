@@ -37,7 +37,7 @@ while `capture` runs if needed.
 
 ## ALSA gate checks (phase 3)
 - `scripts/gate-alsa.sh <check>...` runs inside the capture VM: `hw-params`, `busy`, `race`, `routing`, `midi`, `timing` without a server (revert `phase3`), `server` after `capture-stack.sh pipewire|pulseaudio`.
-- `scripts/gate-server.sh <check>...` (phase 4) runs after `capture-stack.sh pipewire|pulseaudio`: `pipewire`, `pulse` (live backend vs `pw-dump` / `pactl`), `passive`, `hotplug` (server changes); `hotplug` without a server measures kernel hotplug with snd-dummy; `jack` and `bluez` (phase 5) need jackd2 and bluez installed.
+- `scripts/gate-server.sh <check>...` (phase 4) runs after `capture-stack.sh pipewire|pulseaudio`: `pipewire`, `pulse` (live backend vs `pw-dump` / `pactl`), `passive`, `memory` (valgrind: no use of freed memory, no growth), `hotplug` (server changes); `hotplug` without a server measures kernel hotplug with snd-dummy; `jack` and `bluez` (phase 5) need jackd2 and bluez installed.
 - The QEMU USB Audio device blocks live snapshots: shut the VM down before `lab.sh snap`.
 - Import captures in the build VM and re-bless goldens in the same `lab.sh run`, then sync back at once; clear the host fixture directory first (sync-back doesn't delete).
 

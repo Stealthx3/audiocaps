@@ -22,6 +22,9 @@ Snapshot schema 1.10.0 (additive), C ABI 1.
 
 ### Fixed
 
+- Closing a PipeWire session wrote to memory that was already freed, on every probe with PipeWire running and since
+  1.0.0. In an app with several threads that could damage other data and crash the app. Each such probe also lost the
+  memory of the objects it had read.
 - A hint never shows a raw `{placeholder}`: a fact the snapshot lacks reads as "unknown" (refinement C-19).
 - Inside Flatpak, the environment gives the host's distribution (`/run/host/os-release`), not the runtime's, so hints
   name the right commands (C-20). `audiocaps capture` takes that file too.
