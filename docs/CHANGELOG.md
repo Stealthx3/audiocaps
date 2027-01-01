@@ -30,6 +30,9 @@ Snapshot schema 1.10.0 (additive), C ABI 1.
 
 ### Fixed
 
+- Closing a PipeWire session wrote to memory that was already freed, on every probe with PipeWire running and since
+  1.0.0. In an app with several threads that could damage other data and crash the app. Each such probe also lost the
+  memory of the objects it had read.
 - A hint never shows a raw `{placeholder}`: a fact the snapshot lacks reads as "unknown" (refinement C-19).
 - A panic no longer ends a watch unseen. The app gets an update with the last snapshot, its layers `unknown` with the
   reason `internal`, and the next change probes again. If the watch can't go on, its last update's diff has

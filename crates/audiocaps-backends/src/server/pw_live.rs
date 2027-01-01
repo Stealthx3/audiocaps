@@ -40,7 +40,8 @@ struct State {
     metadata: BTreeMap<(String, String), String>,
     /// Route params of devices: (device id, name, direction) of active routes.
     active_routes: Vec<(u32, String, String)>,
-    /// Keeps bound proxies and listeners alive.
+    /// Keeps bound proxies and listeners alive: each proxy, then its listener. The listeners hold this
+    /// state, so [`PwSession`]'s `drop` empties it.
     keep: Vec<Box<dyn std::any::Any>>,
     done_seq: Vec<i32>,
     error: Option<String>,
@@ -64,10 +65,27 @@ pub struct PwSession {
     _context: pw::context::ContextRc,
     core: pw::core::CoreRc,
     _registry: pw::registry::RegistryRc,
-    _listeners: (pw::core::Listener, pw::registry::Listener),
+    /// `None` only while the session is dropped.
+    listeners: Option<(pw::core::Listener, pw::registry::Listener)>,
     state: Rc<RefCell<State>>,
     phase: u8,
     pending: i32,
+}
+
+/// A listener unlinks itself from the object it listens to, so it must go first: after the connection
+/// is closed those objects are freed memory.
+impl Drop for PwSession {
+    fn drop(&mut self) {
+        self.listeners = None;
+        let mut keep = match self.state.try_borrow_mut() {
+            Ok(mut s) => std::mem::take(&mut s.keep),
+            Err(_) => return,
+        };
+        // Each listener was added after its proxy.
+        while let Some(last) = keep.pop() {
+            drop(last);
+        }
+    }
 }
 
 impl PwSession {
@@ -169,7 +187,7 @@ impl PwSession {
             _context: context,
             core,
             _registry: registry,
-            _listeners: (core_listener, reg_listener),
+            listeners: Some((core_listener, reg_listener)),
             state,
             phase: 0,
             pending,
