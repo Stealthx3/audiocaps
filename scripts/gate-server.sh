@@ -8,6 +8,8 @@
 #              state, volume)
 #   pulse      the live PulseAudio backend matches `pactl -f json info/list`
 #   passive    probes under strace open no PCM device while the server runs
+#   memory     repeated probes under valgrind touch no freed memory, and what is lost for good doesn't
+#              grow with the number of probes (needs valgrind)
 #   jack       without a JACK server: reported service_not_running and no jackd is started;
 #              with `jackd -d dummy -r 48000 -p 256`: rate, buffer and ports match
 #   bluez      with bluez installed but bluetoothd stopped: the probe reports it not running and
@@ -62,6 +64,18 @@ for b in bad: print("  MISMATCH", b)
 print(f"{label}: {nodes} nodes, {devs} devices compared, {len(bad)} mismatches")
 sys.exit(1 if bad or not nodes else 0)
 PY
+}
+
+check_memory() {
+  lost() { # probes: bytes definitely or indirectly lost; fails on an invalid read, write or free
+    valgrind --error-exitcode=9 --undef-value-errors=no --leak-check=full --errors-for-leak-kinds=none \
+      --log-file="$work/vg.$1" audiocaps probe --unbounded --repeat "$1" --quiet >/dev/null || return 1
+    awk '/definitely lost:|indirectly lost:/ {gsub(",", "", $4); n += $4} END {print n + 0}' "$work/vg.$1"
+  }
+  local a b
+  a="$(lost 2)" && b="$(lost 12)" || { echo "memory: FAIL"; grep -hA14 'Invalid' "$work"/vg.* | head -60; return 1; }
+  echo "memory: lost $a bytes after 2 probes, $b after 12"
+  [ "$((b - a))" -le 1024 ]
 }
 
 check_pipewire() {
@@ -174,6 +188,7 @@ for c in "$@"; do
     pipewire) check_pipewire || fail=1 ;;
     pulse) check_pulse || fail=1 ;;
     passive) check_passive || fail=1 ;;
+    memory) check_memory || fail=1 ;;
     hotplug) check_hotplug || fail=1 ;;
     jack) check_jack || fail=1 ;;
     bluez) check_bluez || fail=1 ;;

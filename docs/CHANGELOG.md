@@ -11,7 +11,7 @@ within v1).
 ## [1.2.0]
 
 AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive). On Linux it has every fix of 1.1.4
-(below) and no other change in behaviour.
+(below) and the memory fix of 1.1.6; besides, only what `audiocaps capture` writes differs.
 
 ### Added
 
@@ -84,11 +84,24 @@ AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive). On Linux
   device `alsa_card.usb-<maker>_<product>_<serial>-00`, and captures of 1.0.0 to 1.1.4 kept that name, although their
   manifest says serials are gone. The serial's part is now `redacted-serial-N`, the same number everywhere in one
   capture; maker and product stay readable. A capture that would still hold a serial isn't written. If you have posted
-  a capture with a USB sound device, check it for the serial in those names.
+  a capture with a USB sound device, check it for the serial in those names, and as `device.serial`.
+- `audiocaps capture` (Linux): a USB serial of digits only is redacted also where `pw-dump` writes it as a number, and
+  in output that isn't valid JSON. Captures of 1.0.0 to 1.1.4 can hold it there. Equal numbers elsewhere, such as a
+  sample rate, stay.
 - An address right after a word that ends in hex digits (`Pad_AA:BB:…`) is now masked too.
 - The Windows files hold no path of the machine that built them, and CI checks every release file with
   `icesuite pii archive`.
 - `scripts/gate-sandbox.sh check` fails when a run is missing; before, it passed with whatever runs existed.
+- `scripts/check-passive.sh` fails with a message when its command is missing, fails or opens no file. A missing
+  command already stopped it, but silently.
+
+### Fixed
+
+- **Closing a PipeWire session wrote to memory that was already freed**, on every probe on Linux with PipeWire running and
+  since 1.0.0. In an app with several threads that could damage other data and crash the app. Each such probe also lost
+  the memory of the objects it had read. Also in 1.1.6.
+- zbus is now 6.12, past RUSTSEC-2026-0752: a D-Bus service could deadlock. AudioCaps is only a client, so earlier
+  releases aren't affected.
 
 ## [1.1.4] - 2026-12-31
 
