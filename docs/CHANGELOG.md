@@ -25,6 +25,11 @@ Snapshot schema 1.10.0 (additive), C ABI 1.
 - A hint never shows a raw `{placeholder}`: a fact the snapshot lacks reads as "unknown" (refinement C-19).
 - Inside Flatpak, the environment gives the host's distribution (`/run/host/os-release`), not the runtime's, so hints
   name the right commands (C-20). `audiocaps capture` takes that file too.
+- Another sound card that comes back under the same number and name (two docks or external GPUs of one make) no longer
+  gets the old card's codec data or PCM ranges, with or without a watch: the cache keys hold the device path and the
+  PCI and USB ids (C-21).
+- One panic or one call that never returns no longer disables a context for good (C-28). The next probe works again.
+  A failure inside the library has its own reason, `internal`, so it can be told from a slow system (`timeout`).
 - The HDMI Forum data is read from a sink capability data block (extended tag 0x79) too. Such a sink had no FRL rate
   (C-27).
 

@@ -92,12 +92,38 @@ impl CardData {
     }
 }
 
-type CodecKey = (u32, String, String);
+/// Which device a card is: its bus path, its PCI ids and its USB id. The index, id and name can come
+/// back for another card of the same make (two docks, two external GPUs), so a cache key needs this.
+/// These are the kernel's own copies; reading them wakes nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct CardIdentity {
+    path: Option<String>,
+    ids: [Option<String>; 5],
+}
+
+pub(crate) fn card_identity(root: &SystemRoot, index: u32) -> CardIdentity {
+    let read = |p: String| root.read_string(&p).ok().map(|s| s.trim().to_string());
+    let dev = |a: &str| read(format!("/sys/class/sound/card{index}/device/{a}"));
+    CardIdentity {
+        path: device_path(root, &format!("/sys/class/sound/card{index}")),
+        ids: [
+            dev("vendor"),
+            dev("device"),
+            dev("subsystem_vendor"),
+            dev("subsystem_device"),
+            read(format!("/proc/asound/card{index}/usbid")),
+        ],
+    }
+}
+
+type CodecKey = (u32, String, String, CardIdentity);
 type Codecs = Vec<(String, HdaCodec)>;
 
-/// Parsed codec dumps by card (index, id, name). Reading `codec#N` makes the HDA driver query the
+/// Parsed codec dumps by card (index, id, name, device). Reading `codec#N` makes the HDA driver query the
 /// codec over its bus (slow, and it can wake a suspended codec); the topology doesn't change while
-/// the card exists, so each dump is read once. Cleared on kernel hotplug events.
+/// the card exists, so each dump is read once.
+/// The key tells one card from the next, so this is right without a watch too; a watch also clears it
+/// on kernel hotplug events.
 static CODEC_CACHE: std::sync::Mutex<Vec<(CodecKey, Codecs)>> = std::sync::Mutex::new(Vec::new());
 
 /// Forgets cached hardware data (after a hotplug event).
@@ -134,7 +160,14 @@ pub(crate) fn read_card(
             .entry
             .as_ref()
             .filter(|_| matches!(root, SystemRoot::Live))
-            .map(|e| (index, e.id.clone(), e.name.clone()));
+            .map(|e| {
+                (
+                    index,
+                    e.id.clone(),
+                    e.name.clone(),
+                    card_identity(root, index),
+                )
+            });
         let cached = key.as_ref().and_then(|k| {
             CODEC_CACHE
                 .lock()

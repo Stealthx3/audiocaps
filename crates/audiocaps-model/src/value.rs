@@ -100,6 +100,9 @@ pub enum UnknownReason {
     NotExposed,
     /// The backend did not answer before its deadline.
     Timeout,
+    /// The library itself failed: its probe thread stopped or a backend panicked (a bug, not a slow
+    /// system). The next probe works again (schema 1.10.0).
+    Internal,
     /// The source was read but could not be parsed.
     ParseError,
     /// Reading the source failed for another reason.

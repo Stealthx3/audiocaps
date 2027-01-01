@@ -160,10 +160,10 @@ pub(crate) fn probe_inner<'a>(
                     let root = root.clone();
                     Box::new(move |out: &mut Results| out.cec = Some(read_cec(&root)))
                 }),
-                on_timeout: Box::new(|out: &mut Results| {
+                on_failure: Box::new(|out: &mut Results, reason| {
                     out.cec = Some(Outcome::Unknown {
-                        reason: UnknownReason::Timeout,
-                        detail: "cec backend deadline".into(),
+                        reason,
+                        detail: failure_detail("cec", reason),
                     })
                 }),
                 rx: None,
@@ -183,10 +183,10 @@ pub(crate) fn probe_inner<'a>(
                     })
                 })
             }),
-            on_timeout: Box::new(|out: &mut Results| {
+            on_failure: Box::new(|out: &mut Results, reason| {
                 out.codecs = Some(Outcome::Unknown {
-                    reason: UnknownReason::Timeout,
-                    detail: "codec check deadline".into(),
+                    reason,
+                    detail: failure_detail("codecs", reason),
                 })
             }),
             rx: None,
@@ -200,10 +200,10 @@ pub(crate) fn probe_inner<'a>(
                 let root = root.clone();
                 Box::new(move |out: &mut Results| out.bluez = Some(read_bluez(&root)))
             }),
-            on_timeout: Box::new(|out: &mut Results| {
+            on_failure: Box::new(|out: &mut Results, reason| {
                 out.bluez = Some(Outcome::Unknown {
-                    reason: UnknownReason::Timeout,
-                    detail: "bluez backend deadline".into(),
+                    reason,
+                    detail: failure_detail("bluez", reason),
                 })
             }),
             rx: None,
@@ -217,10 +217,10 @@ pub(crate) fn probe_inner<'a>(
                 let root = root.clone();
                 Box::new(move |out: &mut Results| out.jack = Some(read_jack(&root)))
             }),
-            on_timeout: Box::new(|out: &mut Results| {
+            on_failure: Box::new(|out: &mut Results, reason| {
                 out.jack = Some(Outcome::Unknown {
-                    reason: UnknownReason::Timeout,
-                    detail: "jack backend deadline".into(),
+                    reason,
+                    detail: failure_detail("jack", reason),
                 })
             }),
             rx: None,
@@ -233,8 +233,10 @@ pub(crate) fn probe_inner<'a>(
             run: Some(Box::new(move |out: &mut Results| {
                 out.realtime = Some(crate::realtime::read(now))
             })),
-            on_timeout: Box::new(move |out: &mut Results| {
-                out.realtime = Some(crate::realtime::timed_out(now))
+            on_failure: Box::new(move |out: &mut Results, reason| {
+                if reason == UnknownReason::Timeout {
+                    out.realtime = Some(crate::realtime::timed_out(now));
+                }
             }),
             rx: None,
             pending: None,
@@ -466,12 +468,18 @@ impl Task<Results> for WasapiTask {
         }
     }
 
-    fn finish(self: Box<Self>, out: &mut Results, _timed_out: bool) {
+    fn finish(self: Box<Self>, out: &mut Results, timed_out: bool) {
+        // Done without an answer: the thread panicked, or never started.
+        let reason = if timed_out {
+            UnknownReason::Timeout
+        } else {
+            UnknownReason::Internal
+        };
         out.wasapi = Some(
             self.latest
                 .unwrap_or(crate::wasapi::assemble::Read::Unknown {
-                    reason: UnknownReason::Timeout,
-                    detail: "wasapi backend deadline".into(),
+                    reason,
+                    detail: failure_detail("wasapi", reason),
                 }),
         );
     }
@@ -1155,7 +1163,8 @@ type Fill = Box<dyn FnOnce(&mut Results) + Send>;
 struct OneShot<'a> {
     backend: Backend,
     run: Option<Fill>,
-    on_timeout: Box<dyn Fn(&mut Results) + 'a>,
+    /// Reports a backend that gave no answer: `timeout` past its deadline, else `internal`.
+    on_failure: Box<dyn Fn(&mut Results, UnknownReason) + 'a>,
     rx: Option<std::sync::mpsc::Receiver<Results>>,
     /// Results received, applied in `finish`.
     pending: Option<Results>,
@@ -1219,9 +1228,17 @@ impl Task<Results> for OneShot<'_> {
                     out.realtime = r.realtime;
                 }
             }
-            None if timed_out => (self.on_timeout)(out),
-            None => {}
+            None if timed_out => (self.on_failure)(out, UnknownReason::Timeout),
+            // Done without an answer: the thread panicked, or never started.
+            None => (self.on_failure)(out, UnknownReason::Internal),
         }
+    }
+}
+
+fn failure_detail(backend: &str, reason: UnknownReason) -> String {
+    match reason {
+        UnknownReason::Timeout => format!("{backend} backend deadline"),
+        _ => format!("the {backend} backend failed inside the library (a bug)"),
     }
 }
 
@@ -1407,6 +1424,32 @@ pub(crate) fn carry_last_sink(snap: &mut Snapshot, previous: Option<&Snapshot>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A panic in a helper thread must not read as "not requested" (C-28).
+    #[test]
+    fn a_panicking_backend_is_an_internal_failure() {
+        let tasks: Vec<Box<dyn Task<Results>>> = vec![Box::new(OneShot {
+            backend: Backend::Bluez,
+            run: Some(Box::new(|_: &mut Results| panic!("backend exploded"))),
+            on_failure: Box::new(|out: &mut Results, reason| {
+                out.bluez = Some(Outcome::Unknown {
+                    reason,
+                    detail: failure_detail("bluez", reason),
+                })
+            }),
+            rx: None,
+            pending: None,
+        })];
+        let mut res = Results::default();
+        runtime::run(tasks, &ProbeOptions::unbounded(), &mut res);
+        assert!(matches!(
+            res.bluez,
+            Some(Outcome::Unknown {
+                reason: UnknownReason::Internal,
+                ..
+            })
+        ));
+    }
 
     #[test]
     fn empty_scope_reads_nothing() {
