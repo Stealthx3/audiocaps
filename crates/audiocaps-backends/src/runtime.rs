@@ -440,31 +440,23 @@ impl Runtime {
     pub fn probe(&self, scope: &ProbeScope, opts: &ProbeOptions) -> Arc<Snapshot> {
         let generation = self.shared.next_generation();
         let (reply, rx) = mpsc::sync_channel(1);
+        let until = opts.longest().map(|d| Instant::now() + d + GRACE);
         let sent = self.send(Request {
-            until: opts.longest().map(|d| Instant::now() + d + GRACE),
+            until,
             generation,
             scope: scope.clone(),
             opts: opts.clone(),
             reply,
         });
-        let stopped = || {
-            (
-                UnknownReason::Internal,
-                "the probe thread has stopped".to_string(),
-            )
-        };
         let result = if !sent {
-            Err(stopped())
+            Err(unanswered(None))
         } else {
             let got = match opts.longest() {
                 Some(d) => rx.recv_timeout(d + GRACE).map_err(|e| match e {
-                    mpsc::RecvTimeoutError::Timeout => (
-                        UnknownReason::Timeout,
-                        "the probe thread did not answer in time".to_string(),
-                    ),
-                    mpsc::RecvTimeoutError::Disconnected => stopped(),
+                    mpsc::RecvTimeoutError::Timeout => late(),
+                    mpsc::RecvTimeoutError::Disconnected => unanswered(until),
                 }),
-                None => rx.recv().map_err(|_| stopped()),
+                None => rx.recv().map_err(|_| unanswered(None)),
             };
             got.and_then(|r| r.map_err(|why| (UnknownReason::Internal, why)))
         };
@@ -516,6 +508,26 @@ impl Drop for Runtime {
             .unwrap_or_else(|e| e.into_inner())
             .take();
     }
+}
+
+fn late() -> (UnknownReason, String) {
+    (
+        UnknownReason::Timeout,
+        "the probe thread did not answer in time".to_string(),
+    )
+}
+
+/// Why a request was dropped without an answer. The caller starts waiting a moment after `until` is
+/// set, so it can still be there when the probe thread passes the request over: that is a timeout,
+/// not a stopped thread.
+fn unanswered(until: Option<Instant>) -> (UnknownReason, String) {
+    if until.is_some_and(|t| Instant::now() > t) {
+        return late();
+    }
+    (
+        UnknownReason::Internal,
+        "the probe thread has stopped".to_string(),
+    )
 }
 
 /// A snapshot for a probe whose thread didn't answer or failed: every layer in scope is unknown
@@ -724,6 +736,16 @@ mod tests {
             thread::sleep(Duration::from_millis(20));
         }
         assert_eq!(rt.abandoned.lock().unwrap().len(), MAX_ABANDONED);
+    }
+
+    #[test]
+    fn a_request_passed_over_is_a_timeout() {
+        let now = Instant::now();
+        thread::sleep(Duration::from_millis(2));
+        assert_eq!(unanswered(Some(now)).0, UnknownReason::Timeout);
+        let later = now + Duration::from_secs(60);
+        assert_eq!(unanswered(Some(later)).0, UnknownReason::Internal);
+        assert_eq!(unanswered(None).0, UnknownReason::Internal);
     }
 
     static TAKEN: AtomicU64 = AtomicU64::new(0);
