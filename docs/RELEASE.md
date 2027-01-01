@@ -55,9 +55,9 @@ and libpulse dynamically; libjack is loaded lazily when present.
    `docs/DECISIONS.md`.
 4. `git tag -s v1.0.0` (or `-a`), then push `main` and the tag.
 5. Create the GitHub release from the `[1.0.0]` changelog section, and attach the tarball and
-   `.sha256`. Use the pair from one build: tar records when each file was written, so the archive's checksum
-   differs from build to build. To compare two builds, use the checksums of the program and the library, which
-   `package-release.sh` prints.
+   `.sha256`. Two builds of one commit give the same archive: every file in it gets the commit's time, and CI builds
+   it twice to check. In the lab guest, which has no git history, set `SOURCE_DATE_EPOCH` to the output of
+   `git log -1 --format=%ct`.
 
 ## After 1.0
 
