@@ -138,6 +138,10 @@ pub struct EndpointDump {
     /// The PnP device of the adapter, reached through the endpoint's device topology.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub adapter: Option<PnpDevice>,
+    /// `DEVPKEY_Device_ContainerId` of the endpoint's own device node, as read: lower case without
+    /// braces, the null container included (see [`unit_container`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub container_id: Option<String>,
     /// Jack descriptions (`IKsJackDescription`) of the connector the endpoint uses.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub jacks: Vec<JackDump>,
@@ -232,6 +236,9 @@ pub struct PnpDevice {
     /// `DEVPKEY_Device_DriverInfPath`, e.g. `hdaudio.inf`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub driver_inf: Option<String>,
+    /// `DEVPKEY_Device_ContainerId`, as in [`EndpointDump::container_id`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub container_id: Option<String>,
 }
 
 /// One `KSJACK_DESCRIPTION`.
@@ -282,9 +289,35 @@ pub struct MonitorDump {
     /// The EDID from the device's `Device Parameters\EDID` value, as lower-case hex.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edid_hex: Option<String>,
+    /// `DEVPKEY_Device_ContainerId`, as in [`EndpointDump::container_id`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub container_id: Option<String>,
     /// Why the EDID couldn't be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+}
+
+/// The container Windows gives devices that are part of the computer itself.
+pub const NULL_CONTAINER: &str = "00000000-0000-0000-ffff-ffffffffffff";
+
+/// The container id that stands for one physical unit: not the computer's own (the null container)
+/// and not an all-zero GUID, which join nothing.
+pub fn unit_container(id: Option<&str>) -> Option<&str> {
+    id.filter(|c| *c != NULL_CONTAINER && c.contains(|x: char| x != '0' && x != '-'))
+}
+
+/// A GUID as Windows stores it (a little-endian u32, two little-endian u16 and eight bytes), in
+/// lower case without braces. Adapted from DisplayCaps (`windows/facts.rs`, LGPL-2.1-or-later).
+pub fn guid_text(b: &[u8]) -> Option<String> {
+    let b: &[u8; 16] = b.try_into().ok()?;
+    let d1 = u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+    let d2 = u16::from_le_bytes([b[4], b[5]]);
+    let d3 = u16::from_le_bytes([b[6], b[7]]);
+    let tail: String = b[10..].iter().map(|x| format!("{x:02x}")).collect();
+    Some(format!(
+        "{d1:08x}-{d2:04x}-{d3:04x}-{:02x}{:02x}-{tail}",
+        b[8], b[9]
+    ))
 }
 
 impl WasapiDump {

@@ -8,6 +8,8 @@
 //! - PnP instance IDs (adapters and monitors): the instance part after the last `\` becomes a
 //!   placeholder; it can hold a serial or a Bluetooth address. Hardware IDs (vendor, device,
 //!   subsystem) are kept.
+//! - Plug and Play container IDs: numbered (`redacted-container-1`). One stands for a physical unit,
+//!   like a serial. The computer's own (the null container) is the same everywhere and stays.
 //! - Sink port IDs: replaced by ordinals.
 //! - Endpoint names: a name the user changed (not "<description> (<adapter>)") goes back to that
 //!   form. On Bluetooth endpoints the adapter name is the device's name, often the owner's, so it is
@@ -15,13 +17,17 @@
 
 use std::collections::BTreeMap;
 
-use super::dump::WasapiDump;
+use super::dump::{WasapiDump, unit_container};
+
+/// A numbered container in a capture starts with this.
+pub(crate) const CONTAINER_PLACEHOLDER: &str = "redacted-container-";
 
 /// The rules, for the capture manifest.
-pub const RULES: [&str; 5] = [
+pub const RULES: [&str; 6] = [
     "Windows: monitor EDID serial numbers and serial descriptors zeroed",
     "Windows: endpoint GUIDs replaced with fixed placeholders",
     "Windows: PnP instance suffixes (after the last backslash) replaced with placeholders",
+    "Windows: Plug and Play container IDs numbered per capture (redacted-container-N)",
     "Windows: sink port IDs replaced with ordinals",
     "Windows: renamed endpoint names restored to '<description> (<adapter>)'; Bluetooth device names masked",
 ];
@@ -60,6 +66,17 @@ pub fn redact(d: &mut WasapiDump) -> Vec<String> {
             format!("{head}\\{p}")
         }
     };
+    let mut containers: BTreeMap<String, String> = BTreeMap::new();
+    let mut map_container = |id: &mut Option<String>| {
+        if let Some(c) = unit_container(id.as_deref()) {
+            let n = containers.len() + 1;
+            let p = containers
+                .entry(c.to_string())
+                .or_insert_with(|| format!("{CONTAINER_PLACEHOLDER}{n}"))
+                .clone();
+            *id = Some(p);
+        }
+    };
     let mut renamed = 0;
     let mut bluetooth = 0;
     for e in &mut d.endpoints {
@@ -71,7 +88,9 @@ pub fn redact(d: &mut WasapiDump) -> Vec<String> {
             .is_some_and(|x| x.to_ascii_uppercase().starts_with("BTH"));
         if let Some(a) = &mut e.adapter {
             a.instance_id = map_instance(&a.instance_id, &mut instances);
+            map_container(&mut a.container_id);
         }
+        map_container(&mut e.container_id);
         if bt {
             e.adapter_name = Some("Bluetooth device".into());
             e.friendly_name = e
@@ -102,6 +121,7 @@ pub fn redact(d: &mut WasapiDump) -> Vec<String> {
     let mut edids = 0;
     for m in &mut d.monitors {
         m.instance_id = map_instance(&m.instance_id, &mut instances);
+        map_container(&mut m.container_id);
         if let Some(hex) = &m.edid_hex
             && let Some(mut raw) = unhex(hex)
         {
@@ -111,9 +131,10 @@ pub fn redact(d: &mut WasapiDump) -> Vec<String> {
         }
     }
     notes.push(format!(
-        "wasapi: {} endpoint GUIDs, {} instance IDs and {} port IDs replaced; {edids} EDIDs' serials zeroed",
+        "wasapi: {} endpoint GUIDs, {} instance IDs, {} container IDs and {} port IDs replaced; {edids} EDIDs' serials zeroed",
         guids.len(),
         instances.len(),
+        containers.len(),
         ports.len()
     ));
     if renamed > 0 {
@@ -193,6 +214,29 @@ mod tests {
         let e = audiocaps_parse::edid::parse_edid(&raw).unwrap();
         assert_eq!(e.name.as_deref(), Some("HISENSE"));
         assert!(notes[0].contains("EDIDs' serials zeroed"));
+    }
+
+    #[test]
+    fn containers_are_numbered_and_the_computers_own_stays() {
+        use crate::wasapi::dump::NULL_CONTAINER;
+        let mut d = fixture();
+        let unit = "6f5c3a2e-1b4d-4c8e-9a7f-2d3e4f5a6b7c";
+        d.endpoints[0].container_id = Some(unit.into());
+        d.endpoints[0].adapter.as_mut().unwrap().container_id = Some(NULL_CONTAINER.into());
+        d.monitors[0].container_id = Some(unit.into());
+        d.endpoints[1].container_id = Some("0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d".into());
+        redact(&mut d);
+        assert_eq!(d.endpoints[0].container_id, d.monitors[0].container_id);
+        assert_eq!(
+            d.endpoints[0].container_id.as_deref(),
+            Some("redacted-container-1")
+        );
+        assert_eq!(
+            d.endpoints[1].container_id.as_deref(),
+            Some("redacted-container-2")
+        );
+        let adapter = d.endpoints[0].adapter.as_ref().unwrap();
+        assert_eq!(adapter.container_id.as_deref(), Some(NULL_CONTAINER));
     }
 
     #[test]

@@ -137,6 +137,18 @@ char *ac_snapshot_endpoint_json(const ac_snapshot *snap, const char *id);
 // `snap` must be a valid snapshot.
 char *ac_snapshot_findings_json(const ac_snapshot *snap);
 
+// A redacted report for an icereport bug report, as JSON (owned): `{"format":
+// "audiocaps-report-v1", "library_version", "schema_version", "generation", "redaction",
+// "summary": {"endpoints": [...], "findings": [...]}, "snapshot": {...}, "truncated": false}`, the
+// envelope InputCaps and DisplayCaps use. Redaction is always applied: anything the snapshot kept
+// in the clear gets the default policy. When `max_bytes` isn't 0 and the report is larger, the full
+// snapshot is left out (`"snapshot": null, "truncated": true`); the summary stays. NULL when even
+// the summary doesn't fit. Added in 1.3.
+//
+// # Safety
+// `snap` must be a valid snapshot.
+char *ac_snapshot_report_json(const ac_snapshot *snap, size_t max_bytes);
+
 // Can `endpoint_id` play `format_json` via `access_path` (`"alsa_direct"`, `"pulse_audio"`,
 // `"pipe_wire"`, `"jack"`)? `format_json` is `{"codec": "lpcm", "channels": 8, "rate_hz": 48000,
 // "bits": 24}` (all optional; codec defaults to LPCM). Returns [`AC_YES`], [`AC_NO`],

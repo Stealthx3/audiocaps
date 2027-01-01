@@ -226,6 +226,23 @@ Findings (`ac_snapshot_findings_json`) explain the gaps in user-facing terms, wi
 the user's distribution. For example: the receiver supports TrueHD but the TV doesn't forward it
 over ARC; the Flatpak lacks `--socket=pulseaudio`; the Bluetooth codec plugin isn't installed.
 
+### A report for a bug report (1.3)
+
+`ac_snapshot_report_json(snap, max_bytes)` is the attachment for icereport, in the envelope InputCaps and
+DisplayCaps use:
+
+```json
+{"format": "audiocaps-report-v1", "library_version": "…", "schema_version": "1.10.0", "generation": 1,
+ "redaction": {…}, "summary": {"endpoints": […], "findings": […]}, "snapshot": {…}, "truncated": false}
+```
+
+It's always redacted, whatever the probe's options were. With a `max_bytes` other than 0, a larger report leaves out the
+snapshot (`"snapshot": null, "truncated": true`); if even the summary doesn't fit, the call returns `NULL` and
+`ac_last_error()` says so. Look the function up optionally, as `ac_version` above: 1.2 and older don't have it.
+
+Every snapshot also names the library that made it in `library_version` (schema 1.10.0), so a saved one tells. It's
+missing in snapshots of 1.2 and older.
+
 ## Windows (1.2)
 
 The same header, the same calls and the same JSON. Windows is read through WASAPI. What each layer

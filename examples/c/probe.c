@@ -60,6 +60,10 @@ int main(int argc, char **argv) {
     char *findings = ac_snapshot_findings_json(snap);
     printf("findings_bytes %zu\n", strlen(findings));
     ac_string_free(findings);
+    /* The attachment for an icereport bug report: always redacted; 0 means no size cap. */
+    char *report = ac_snapshot_report_json(snap, 0);
+    printf("report_bytes %zu\n", strlen(report));
+    ac_string_free(report);
     ac_snapshot_free(snap);
 
     /* Watch in dispatch mode: poll the fd from your own loop, then dispatch on your thread. */

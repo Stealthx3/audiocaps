@@ -26,7 +26,12 @@ fn every_fixture_replays_into_its_golden_snapshot() {
     assert!(!all.is_empty(), "no fixtures found");
     for dir in all {
         let root = SystemRoot::fixture(&dir).expect("fixture opens");
-        let snap = probe(&root, &ProbeScope::everything());
+        let mut snap = probe(&root, &ProbeScope::everything());
+        // Every release has another one, so the golden files leave it out.
+        assert_eq!(
+            snap.library_version.take().as_deref(),
+            Some(env!("CARGO_PKG_VERSION"))
+        );
         let mut json = serde_json::to_string_pretty(&snap).expect("serializes");
         json.push('\n');
         let golden = dir.with_extension("snapshot.json");

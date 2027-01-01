@@ -27,6 +27,7 @@ static class Native
     [DllImport(Lib)] public static extern UIntPtr ac_snapshot_endpoint_count(IntPtr snap);
     [DllImport(Lib)] public static extern IntPtr ac_snapshot_endpoint_id(IntPtr snap, UIntPtr index);
     [DllImport(Lib)] public static extern IntPtr ac_snapshot_findings_json(IntPtr snap);
+    [DllImport(Lib)] public static extern IntPtr ac_snapshot_report_json(IntPtr snap, UIntPtr maxBytes);
     [DllImport(Lib)] public static extern int ac_can_play(IntPtr snap, IntPtr id, byte[] path, byte[] format, out IntPtr reason);
     [DllImport(Lib)] public static extern IntPtr ac_watch_new(IntPtr ctx, byte[] scope, byte[] options, uint mode, WatchCallback cb, IntPtr user);
     [DllImport(Lib)] public static extern void ac_watch_free(IntPtr w);
@@ -85,6 +86,7 @@ static class Program
                 }
         }
         Console.WriteLine($"findings_bytes {Encoding.UTF8.GetByteCount(Native.Take(Native.ac_snapshot_findings_json(snap)))}");
+        Console.WriteLine($"report_bytes {Encoding.UTF8.GetByteCount(Native.Take(Native.ac_snapshot_report_json(snap, UIntPtr.Zero)))}");
         Native.ac_snapshot_free(snap);
 
         using (var got = new ManualResetEventSlim())

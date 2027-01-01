@@ -89,6 +89,10 @@ int main(void) {
     char *j = ac_snapshot_json(s2);
     if (!j || !strstr(j, "\"schema_version\"")) bad |= 64;
     ac_string_free(j);
+    if (ac_snapshot_report_json(s2, 16) || !strstr(ac_last_error(), "max_bytes")) bad |= 128;
+    j = ac_snapshot_report_json(s2, 0);
+    if (!j || !strstr(j, "\"format\":\"audiocaps-report-v1\"")) bad |= 256;
+    ac_string_free(j);
     ac_snapshot_free(s2);
     ac_snapshot_free(NULL); ac_string_free(NULL); ac_watch_free(NULL); ac_context_free(NULL);
     ac_context_free(c);

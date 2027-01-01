@@ -347,6 +347,7 @@ fn probe_windows(
     );
     let mut snap = Snapshot {
         schema_version: audiocaps_model::SCHEMA_VERSION.to_string(),
+        library_version: Some(env!("CARGO_PKG_VERSION").to_string()),
         generation: 1,
         taken_at_ms: now,
         source: match root {
