@@ -74,6 +74,8 @@ AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive). On Linux
 - The library's soname is set on Linux targets only. MSVC used to warn about the flag.
 - Two connected displays of one model: nothing changes on Windows, where AudioCaps already left such a display
   unidentified. The Linux fix is in 1.1.4.
+- `scripts/gate-threads.sh`: several contexts make the process's first probe at once, with two sound cards, also while
+  the app opens the cards itself. Release check, not part of the library.
 
 ### Changed
 
@@ -97,6 +99,17 @@ AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive). On Linux
 
 ### Fixed
 
+- Reading the ALSA configuration could crash the app on Linux when another thread opened a sound card at the same
+  moment: a second AudioCaps context, or the app itself. AudioCaps saved the configuration tree that alsa-lib shares
+  with the whole process while alsa-lib was still loading files into it. It now reads the files into a tree of its own.
+  The fix is also in 1.1.7.
+- Over SSH with X11 forwarding, several first probes at once could crash the app. libpulse connects to the X server
+  there, and libXau, the library that finds the X11 password file, isn't thread-safe. AudioCaps now makes one such
+  connection at a time, on a thread of its own. An X server that doesn't answer no longer holds up the whole probe
+  (PulseAudio is then unknown, with the reason `timeout`), and one that hangs up no longer ends the app with `SIGPIPE`.
+  The fix is also in 1.1.7.
+- PulseAudio: passthrough is now unknown, with the reason, for an output or input whose formats the server doesn't list.
+  It was reported as known to have none. The fix is also in 1.1.7.
 - **Closing a PipeWire session wrote to memory that was already freed**, on every probe on Linux with PipeWire running and
   since 1.0.0. In an app with several threads that could damage other data and crash the app. Each such probe also lost
   the memory of the objects it had read. Also in 1.1.6.

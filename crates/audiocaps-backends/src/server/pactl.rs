@@ -191,7 +191,7 @@ fn node(s: &Value, dir: NodeDir) -> Option<Node> {
         }
     }
     if let Some(f) = s["formats"].as_array() {
-        n.iec958_codecs = Some(
+        n.iec958_codecs = super::listed(
             f.iter()
                 .filter_map(|x| x.as_str())
                 .map(|x| x.split(',').next().unwrap_or("").trim().to_string())
@@ -277,5 +277,23 @@ mod tests {
         assert_eq!(c.routes[0].direction, "output");
         assert_eq!(c.routes[0].available, Some(false));
         assert!(c.routes[0].active);
+    }
+
+    /// IceCaps' lab visit, 1 Jan 2027: a sink whose formats the server didn't list was reported as
+    /// "known: no passthrough".
+    #[test]
+    fn formats_the_server_does_not_list_are_unknown() {
+        let info: Value = serde_json::from_str(r#"{"server_name":"pulseaudio"}"#).unwrap();
+        let codecs = |formats: &str| {
+            let list: Value = serde_json::from_str(&format!(
+                r#"{{"sinks":[{{"index":0,"name":"s"{formats}}}]}}"#
+            ))
+            .unwrap();
+            let dump = parse(&info, Some(&list)).unwrap();
+            dump.nodes[0].iec958_codecs.clone()
+        };
+        assert_eq!(codecs(""), None);
+        assert_eq!(codecs(r#","formats":[]"#), None);
+        assert_eq!(codecs(r#","formats":["pcm"]"#), Some(vec!["pcm".into()]));
     }
 }
