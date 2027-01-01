@@ -6,6 +6,10 @@ the two Windows fixes of the release review and the Visual C++ runtime built in.
 described under [How it is released](#how-it-is-released). The plan and design are in [WINDOWS.md](WINDOWS.md), and
 the tasks in [PLAN.md](PLAN.md) (Phase 11).
 
+1 Jan 2027: the commit to tag changes. 4852f76 has the PipeWire memory fault that 1.1.6 fixes, so 1.2.0 is prepared on
+the branch `fix/1.2.0-pipewire-session`: 4852f76 plus that fix and zbus 6.12. Nothing compiled for Windows differs. The
+steps below still describe a tag on `main`; how the packages of a commit outside `main` are released is still open.
+
 ## What 1.2 adds
 
 - A WASAPI backend on the same core, C API and snapshot model. It covers:

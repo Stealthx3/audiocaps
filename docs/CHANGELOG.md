@@ -32,7 +32,7 @@ Snapshot schema 1.10.0 (additive), C ABI 1.
 
 - Closing a PipeWire session wrote to memory that was already freed, on every probe with PipeWire running and since
   1.0.0. In an app with several threads that could damage other data and crash the app. Each such probe also lost the
-  memory of the objects it had read.
+  memory of the objects it had read. The fix is also in 1.1.6.
 - A hint never shows a raw `{placeholder}`: a fact the snapshot lacks reads as "unknown" (refinement C-19).
 - A panic no longer ends a watch unseen. The app gets an update with the last snapshot, its layers `unknown` with the
   reason `internal`, and the next change probes again. If the watch can't go on, its last update's diff has
@@ -141,6 +141,21 @@ The four changes to `audiocaps capture` are also in 1.1.5.
 - `scripts/gate-sandbox.sh check` fails when a run is missing; before, it passed with whatever runs existed.
 - `scripts/check-passive.sh` fails with a message when its command is missing, fails or opens no file. A missing
   command already stopped it, but silently.
+
+## [1.1.6] - 2027-01-01
+
+A memory fix for Linux. C ABI 1 and snapshot schema 1.8.0 are unchanged.
+
+### Fixed
+
+- **Closing a PipeWire session wrote to memory that was already freed**, on every probe on Linux with PipeWire running and
+  since 1.0.0. In an app with several threads that could damage other data and crash the app. Each such probe also lost
+  the memory of the objects it had read.
+
+### Changed
+
+- zbus is now 6.12, past RUSTSEC-2026-0752: a D-Bus service could deadlock. AudioCaps is only a client, so earlier
+  releases aren't affected.
 
 ## [1.1.5] - 2026-12-31
 
