@@ -36,3 +36,4 @@
 - 2026-12-31 · claude-code · REL-1.2 · correction to the 30 Dec line: 1.2.0 was prepared, not released (no tag, no GitHub release); it now carries the 1.1.4 fixes and waits for the maintainer's Windows test
 - 2026-12-31 · claude-code · REL-1.1.5 · v1.1.5 published (USB serials out of Linux captures); 1.2.0 on hold until the maintainer's Windows test, the approval of 30 Dec withdrawn
 - 2027-01-01 · claude-code · REL-1.1.6 · v1.1.6 published (PipeWire session wrote to freed memory since 1.0.0; zbus 6.12); 1.2.0 prepared on 4852f76 plus the same fix, still on hold until the maintainer's Windows test
+- 2027-01-01 · claude-code · REL-1.1.7 · v1.1.7 published (crashes when threads use ALSA or X11 during a probe; PulseAudio passthrough); the same fixes are in main (#80) and 1.2.0 (#79), which still waits for the maintainer's Windows test
