@@ -787,6 +787,11 @@
           "const": "timeout"
         },
         {
+          "description": "The library itself failed: its probe thread stopped or a backend panicked (a bug, not a slow\nsystem). The next probe works again (schema 1.10.0).",
+          "type": "string",
+          "const": "internal"
+        },
+        {
           "description": "The source was read but could not be parsed.",
           "type": "string",
           "const": "parse_error"

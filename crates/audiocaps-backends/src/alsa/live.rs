@@ -161,9 +161,10 @@ pub fn busy(root: &SystemRoot, card: u32, device: u32, stream: StreamDir) -> Opt
 
 type RangeKey = (u32, String, u32, StreamDir, u64);
 
-/// Ranges already read, by (card index, card id, device, direction, sink signature). A device's
-/// ranges don't change while it exists, so each free PCM is opened once per process; later probes
-/// reuse the result. Cleared on kernel hotplug events.
+/// Ranges already read, by (card index, card id, device, direction, signature). The signature covers
+/// the card itself and the attached HDMI/DP sink (see `signature`), so a free PCM is opened once per
+/// card and sink, and later probes reuse the result, with or without a watch. A watch also clears it
+/// on kernel hotplug events.
 static RANGE_CACHE: std::sync::Mutex<Vec<(RangeKey, HwRanges)>> = std::sync::Mutex::new(Vec::new());
 
 /// Forgets cached ranges (after a hotplug event).
@@ -174,13 +175,14 @@ pub(crate) fn invalidate_cache() {
         .clear();
 }
 
-/// What a PCM's ranges depend on besides the device: the HDMI/DP sink. The kernel's HDMI
+/// What a PCM's ranges depend on besides its name: which card it is, and the HDMI/DP sink. The kernel's HDMI
 /// constraint for an open stream comes from the sink's ELD, so ranges read with one sink attached
 /// are wrong for the next. The signature covers the card's ELD texts (`/proc/asound/cardN/eld#*`)
 /// and its ELD and HDMI/DP jack controls; it changes whenever a sink comes, goes or is replaced.
-fn sink_signature(root: &SystemRoot, card: u32) -> u64 {
+fn signature(root: &SystemRoot, card: u32) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
+    crate::sysfs::card_identity(root, card).hash(&mut h);
     let dir = format!("/proc/asound/card{card}");
     let mut names: Vec<String> = root
         .read_dir(&dir)
@@ -212,7 +214,7 @@ pub fn read_pcm(
     stream: StreamDir,
     managing_server: Option<&str>,
 ) -> PcmResult {
-    let sink = sink_signature(root, card);
+    let sink = signature(root, card);
     read_pcm_with(root, card, device, stream, managing_server, sink, || {
         let dir = match stream {
             StreamDir::Playback => Direction::Playback,
@@ -478,6 +480,11 @@ mod tests {
             )
             .unwrap();
         }
+        fn pci(&self, device: &str) {
+            let dir = self.dir.join("root/sys/class/sound/card7/device");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("device"), device).unwrap();
+        }
         fn sink(&self, eld: &str) {
             std::fs::write(self.dir.join("root/proc/asound/card7/eld#0.0"), eld).unwrap();
         }
@@ -486,7 +493,7 @@ mod tests {
         }
         fn read(&self, opened: Option<((u32, u32), u32)>) -> PcmResult {
             let root = self.root();
-            let sink = sink_signature(&root, 7);
+            let sink = signature(&root, 7);
             read_pcm_with(&root, 7, 3, StreamDir::Playback, None, sink, || {
                 let (channels, rate_max) = opened.expect("the PCM must not be opened");
                 Ok(HwRanges {
@@ -524,6 +531,12 @@ mod tests {
         assert_eq!(channels(&c.read(None)), Some((2, 2)));
         // Another sink: read again, with what the device allows for it.
         c.sink("monitor_present\t\t1\neld_valid\t\t1\nmonitor_name\t\tTRUEHD-TV\n");
+        assert_eq!(channels(&c.read(Some(((2, 8), 192_000)))), Some((2, 8)));
+        // Another card of the same make comes back under the same index and id, with no watch
+        // running: read again.
+        c.pci("0x1111");
+        assert_eq!(channels(&c.read(Some(((2, 6), 96_000)))), Some((2, 6)));
+        c.pci("0x2222");
         assert_eq!(channels(&c.read(Some(((2, 8), 192_000)))), Some((2, 8)));
         // In use now: the ranges read from the free device with this sink are still its own.
         c.free(false);
