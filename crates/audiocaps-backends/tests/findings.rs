@@ -202,6 +202,7 @@ fn scope_without_findings_computes_none() {
 
 /// A capture of a machine whose account may not open the sound devices: the reason names the account
 /// and a finding names the group. The same refusals in a snap are the sandbox's.
+#[cfg(unix)]
 #[test]
 fn a_closed_device_is_the_account_outside_a_sandbox() {
     use audiocaps_model::{Availability, LayerKind, UnknownReason};
@@ -227,7 +228,8 @@ fn a_closed_device_is_the_account_outside_a_sandbox() {
             std::env::temp_dir().join(format!("audiocaps-closed-{snap}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("commands")).unwrap();
-        copy(&src.join("root"), &dir.join("root"));
+        std::os::unix::fs::symlink(src.join("root").canonicalize().unwrap(), dir.join("root"))
+            .unwrap();
         let mut manifest = read("manifest.json");
         manifest["sandbox"]["snap"] = snap.into();
         std::fs::write(dir.join("manifest.json"), manifest.to_string()).unwrap();
@@ -257,17 +259,5 @@ fn a_closed_device_is_the_account_outside_a_sandbox() {
             (!snap).then_some(1),
             "one finding, and only for the account"
         );
-    }
-}
-
-fn copy(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for e in std::fs::read_dir(from).unwrap().flatten() {
-        let (p, t) = (e.path(), to.join(e.file_name()));
-        if p.is_dir() {
-            copy(&p, &t);
-        } else {
-            std::fs::copy(&p, &t).unwrap();
-        }
     }
 }
