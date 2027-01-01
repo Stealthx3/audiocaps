@@ -19,7 +19,7 @@ within v1).
 ## [1.2.0]
 
 AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive). On Linux it has every fix of 1.1.4
-(below); only what `audiocaps capture` writes differs besides.
+and 1.1.5 (below).
 
 ### Added
 
@@ -85,6 +85,8 @@ AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive). On Linux
 
 ### Changed
 
+The four changes to `audiocaps capture` are also in 1.1.5.
+
 - `audiocaps capture` numbers serials per capture (`redacted-serial-1`, `-2` …) instead of hashing them. The hash was
   the same in every capture, so two captures of one person could be linked. Live snapshots keep the hash, which joins
   a device across apps and libraries. Old captures still import.
@@ -102,6 +104,25 @@ AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive). On Linux
 - `scripts/gate-sandbox.sh check` fails when a run is missing; before, it passed with whatever runs existed.
 - `scripts/check-passive.sh` fails with a message when its command is missing, fails or opens no file. A missing
   command already stopped it, but silently.
+
+## [1.1.5] - 2026-12-31
+
+A privacy fix for `audiocaps capture` on Linux. The library, C ABI 1 and snapshot schema 1.8.0 are unchanged; only
+the command-line tool's captures differ.
+
+### Security
+
+- **A USB device's serial no longer stays in its name.** PipeWire and PulseAudio name a device
+  `alsa_card.usb-<maker>_<product>_<serial>-00`, and captures of 1.0.0 to 1.1.4 kept that name, although their
+  manifest says serials are gone. The serial's part is now `redacted-serial-N`, the same number everywhere in one
+  capture; maker and product stay readable. A capture that would still hold a serial isn't written. **If you have
+  posted a capture with a USB sound device, check it for the serial in those names** (`commands/pw-dump.json`,
+  `commands/pactl-list.json`).
+- Serials are numbered per capture instead of hashed. The hash was the same in every capture, so two captures of one
+  person could be linked. Old captures still import.
+- A serial of digits only is redacted too where `pw-dump` writes it as a number, and in output that isn't valid JSON.
+  Equal numbers elsewhere, such as a sample rate, stay.
+- An address right after a word that ends in hex digits (`Pad_AA:BB:…`) is now masked too.
 
 ## [1.1.4] - 2026-12-31
 

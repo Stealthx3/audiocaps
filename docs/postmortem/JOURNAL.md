@@ -34,3 +34,4 @@
 - 2026-12-25 · claude-code · TEST-parity · parity 21/21, drift check caught a planted change, gate PASS; lab-audiocaps-main shut down
 - 2026-12-30 · claude-code · REL-1.2 · release review fixes for Windows (cache events without a watch, one sink key), Visual C++ runtime linked in, packages built by CI; released on the maintainer's yes
 - 2026-12-31 · claude-code · REL-1.2 · correction to the 30 Dec line: 1.2.0 was prepared, not released (no tag, no GitHub release); it now carries the 1.1.4 fixes and waits for the maintainer's Windows test
+- 2026-12-31 · claude-code · REL-1.1.5 · v1.1.5 published (USB serials out of Linux captures); 1.2.0 on hold until the maintainer's Windows test, the approval of 30 Dec withdrawn

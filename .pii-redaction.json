@@ -84,7 +84,8 @@
     "aa-bb-cc-00-00-02",
     "51 Franklin Street",
     "AA:BB:CC",
-    "aa:bb:cc:00:00:01:77"
+    "aa:bb:cc:00:00:01:77",
+    "/root/sys"
   ],
   "skip": []
 }
