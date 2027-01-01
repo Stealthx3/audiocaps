@@ -592,8 +592,7 @@ fn follow(
                 failures += 1;
                 if failures >= MAX_FAILURES {
                     let why = format!("the watch has ended after a failure (a bug): {why}");
-                    let snap =
-                        unavailable(prev.as_deref(), scope, shared.next_generation(), why);
+                    let snap = unavailable(prev.as_deref(), scope, shared.next_generation(), why);
                     let _ = tx.send(WatchEvent {
                         diff: SnapshotDiff {
                             from_generation: prev.map_or(0, |p| p.generation),
