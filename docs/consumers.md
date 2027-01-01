@@ -128,8 +128,8 @@ other than the two constants is an error.
 A failure inside the library doesn't stop a watch (since 1.3). You get an update with the last
 snapshot, its `layers` turned to `unknown` with the reason `internal`; the endpoints keep the values
 last read. The next change probes again, and the update after the failure arrives even if nothing else
-changed. If the watch can't go on, its last update has `"watch_ended": true` in the diff: free it and
-start a new one. The field is absent otherwise.
+changed. If the watch can't go on, its last update's diff has `watch_ended` with the reason in words, as in
+InputCaps: free the watch and start a new one. The field is absent otherwise.
 
 ## Language notes
 

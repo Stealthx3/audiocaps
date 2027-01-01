@@ -285,6 +285,9 @@ fn cmd_watch(args: &[String]) -> Result<(), String> {
         );
         use std::io::Write;
         let _ = std::io::stdout().flush();
+        if let Some(why) = &ev.diff.watch_ended {
+            return Err(why.clone());
+        }
         if !initial {
             seen += 1;
         }

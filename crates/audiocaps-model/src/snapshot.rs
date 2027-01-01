@@ -125,10 +125,9 @@ pub struct SnapshotDiff {
     pub changed: Vec<crate::endpoint::EndpointId>,
     /// System-wide parts (layers, environment, routing, servers) changed.
     pub system_changed: bool,
-    /// The watch has ended because of a failure inside the library: this is its last update. Free it
-    /// and start a new one. Left out of the JSON unless true.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub watch_ended: bool,
+    /// Why the watch ended, in its last update: nothing follows it. Absent otherwise. Added in 1.3.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watch_ended: Option<String>,
 }
 
 impl SnapshotDiff {
@@ -138,7 +137,7 @@ impl SnapshotDiff {
             && self.removed.is_empty()
             && self.changed.is_empty()
             && !self.system_changed
-            && !self.watch_ended
+            && self.watch_ended.is_none()
     }
 }
 

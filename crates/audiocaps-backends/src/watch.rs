@@ -217,6 +217,11 @@ impl Watch {
         self.rx.recv_timeout(timeout).ok()
     }
 
+    /// Whether the watch thread has ended. Updates sent before can still be waiting.
+    pub fn has_ended(&self) -> bool {
+        self.handle.as_ref().is_none_or(|h| h.is_finished())
+    }
+
     /// The next update, if one is waiting.
     pub fn try_recv(&self) -> Option<WatchEvent> {
         self.rx.try_recv().ok()
@@ -594,13 +599,18 @@ fn follow(
                 failures += 1;
                 if failures >= MAX_FAILURES {
                     let why = format!("the watch has ended after a failure (a bug): {why}");
-                    let snap = unavailable(prev.as_deref(), scope, shared.next_generation(), why);
+                    let snap = unavailable(
+                        prev.as_deref(),
+                        scope,
+                        shared.next_generation(),
+                        why.clone(),
+                    );
                     let _ = tx.send(WatchEvent {
                         diff: SnapshotDiff {
                             from_generation: prev.map_or(0, |p| p.generation),
                             to_generation: snap.generation,
                             system_changed: true,
-                            watch_ended: true,
+                            watch_ended: Some(why),
                             ..SnapshotDiff::default()
                         },
                         snapshot: Arc::new(snap),
@@ -767,7 +777,7 @@ mod tests {
         assert!(internal(&ev[1].snapshot) && ev[1].diff.system_changed);
         assert_eq!(ev[1].snapshot.taken_at_ms, 7, "the last snapshot is kept");
         assert!(!internal(&ev[2].snapshot) && ev[2].diff.system_changed);
-        assert!(ev.iter().all(|e| !e.diff.watch_ended));
+        assert!(ev.iter().all(|e| e.diff.watch_ended.is_none()));
         assert!(!internal(&shared.latest().unwrap()));
         assert_eq!(feed.opened, 1);
     }
@@ -784,9 +794,9 @@ mod tests {
         let (ev, feed, _) = watch(&[], true);
         assert_eq!(feed.opened, MAX_FAILURES);
         assert_eq!(ev.len(), 1);
-        assert!(ev[0].diff.watch_ended && internal(&ev[0].snapshot));
-        let json = serde_json::to_value(&ev[0].diff).unwrap();
-        assert_eq!(json["watch_ended"], true);
+        assert!(internal(&ev[0].snapshot));
+        let why = ev[0].diff.watch_ended.as_deref().unwrap();
+        assert!(why.contains("no sources"), "{why}");
         let quiet = serde_json::to_value(SnapshotDiff::default()).unwrap();
         assert!(quiet.get("watch_ended").is_none());
     }
