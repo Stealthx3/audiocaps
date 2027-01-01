@@ -27,6 +27,8 @@ Snapshot schema 1.10.0 (additive), C ABI 1.
   reason `internal`, and the next change probes again. If the watch can't go on, its last update's diff has
   `watch_ended` with the reason, and `audiocaps watch` ends with an error. Before, the app heard nothing more and one of
   the library's threads kept a processor core busy.
+- A watch on Linux notices sound cards again after the last one was unplugged, and the first card of a PC that had none
+  when the watch started. Both went unseen unless a sound server reported them.
 - Inside Flatpak, the environment gives the host's distribution (`/run/host/os-release`), not the runtime's, so hints
   name the right commands (C-20). `audiocaps capture` takes that file too.
 - The HDMI Forum data is read from a sink capability data block (extended tag 0x79) too. Such a sink had no FRL rate

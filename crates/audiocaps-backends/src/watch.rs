@@ -27,7 +27,7 @@ use audiocaps_model::{
     UnknownReason,
 };
 #[cfg(target_os = "linux")]
-use nix::sys::inotify::{AddWatchFlags, InitFlags, Inotify};
+use nix::sys::inotify::{AddWatchFlags, InitFlags, Inotify, WatchDescriptor};
 
 use crate::probe::{Prefilled, probe_inner};
 use crate::root::SystemRoot;
@@ -83,23 +83,66 @@ impl CtlEvents {
 }
 
 /// Sound device nodes appearing or disappearing: an inotify watch on `/dev/snd`.
+///
+/// The folder itself comes and goes with the first and last card. The kernel doesn't report that while
+/// a program still holds one of its deleted nodes open, and a folder that comes back isn't watched. So
+/// its identity is compared now and then, and the watch added again.
 #[cfg(target_os = "linux")]
-struct DevWatch(Inotify);
+struct DevWatch {
+    inotify: Inotify,
+    dir: std::path::PathBuf,
+    /// Device and inode number of the folder when last looked at; `None` when it wasn't there.
+    seen: Option<(u64, u64)>,
+    /// The watch on that folder, if it could be added.
+    wd: Option<WatchDescriptor>,
+    next_look: Instant,
+}
 
 #[cfg(target_os = "linux")]
 impl DevWatch {
+    /// Time between two looks at the folder's identity.
+    const LOOK: Duration = Duration::from_millis(250);
+
     fn open() -> Option<Self> {
-        let i = Inotify::init(InitFlags::IN_NONBLOCK | InitFlags::IN_CLOEXEC).ok()?;
-        i.add_watch(
-            "/dev/snd",
-            AddWatchFlags::IN_CREATE | AddWatchFlags::IN_DELETE,
-        )
-        .ok()?;
-        Some(Self(i))
+        Self::on("/dev/snd")
     }
 
-    fn fired(&self) -> bool {
-        self.0.read_events().is_ok_and(|ev| !ev.is_empty())
+    fn on(dir: impl Into<std::path::PathBuf>) -> Option<Self> {
+        let mut w = Self {
+            inotify: Inotify::init(InitFlags::IN_NONBLOCK | InitFlags::IN_CLOEXEC).ok()?,
+            dir: dir.into(),
+            seen: None,
+            wd: None,
+            next_look: Instant::now(),
+        };
+        w.look();
+        Some(w)
+    }
+
+    /// Whether the folder is another one than before, or gone, or back. Watches it if it isn't watched.
+    fn look(&mut self) -> bool {
+        use std::os::unix::fs::MetadataExt;
+        self.next_look = Instant::now() + Self::LOOK;
+        let here = std::fs::metadata(&self.dir)
+            .ok()
+            .map(|m| (m.dev(), m.ino()));
+        let changed = here != self.seen;
+        if changed && let Some(wd) = self.wd.take() {
+            // Fails when the kernel has dropped it already.
+            let _ = self.inotify.rm_watch(wd);
+        }
+        self.seen = here;
+        if here.is_some() && self.wd.is_none() {
+            let flags = AddWatchFlags::IN_CREATE | AddWatchFlags::IN_DELETE;
+            self.wd = self.inotify.add_watch(&self.dir, flags).ok();
+        }
+        changed
+    }
+
+    fn fired(&mut self) -> bool {
+        let events = self.inotify.read_events().is_ok_and(|ev| !ev.is_empty());
+        let changed = Instant::now() >= self.next_look && self.look();
+        events || changed
     }
 }
 
@@ -113,7 +156,7 @@ impl DevWatch {
         None
     }
 
-    fn fired(&self) -> bool {
+    fn fired(&mut self) -> bool {
         match *self {}
     }
 }
@@ -355,7 +398,7 @@ impl Sources {
                 }
             }
         }
-        if let Some(i) = &self.inotify
+        if let Some(i) = &mut self.inotify
             && i.fired()
         {
             causes.push(Cause::Kernel);
@@ -685,6 +728,43 @@ fn follow(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_device_folder_that_comes_back_is_watched_again() {
+        let dir = std::env::temp_dir().join(format!("audiocaps-devwatch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let fires = |w: &mut DevWatch| {
+            let until = Instant::now() + Duration::from_secs(2);
+            while Instant::now() < until {
+                if w.fired() {
+                    return true;
+                }
+                thread::sleep(Duration::from_millis(5));
+            }
+            false
+        };
+        // No card yet.
+        let mut w = DevWatch::on(&dir).unwrap();
+        assert!(!w.fired());
+        std::fs::create_dir(&dir).unwrap();
+        assert!(fires(&mut w), "the first card");
+        std::fs::write(dir.join("controlC0"), "").unwrap();
+        assert!(fires(&mut w), "a node in it");
+        // The last card goes while a program holds its node open.
+        let held = std::fs::File::open(dir.join("controlC0")).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(fires(&mut w), "the folder goes");
+        thread::sleep(DevWatch::LOOK * 2);
+        w.fired();
+        assert!(!w.fired(), "and that is told once");
+        std::fs::create_dir(&dir).unwrap();
+        assert!(fires(&mut w), "it comes back");
+        std::fs::write(dir.join("controlC0"), "").unwrap();
+        assert!(fires(&mut w), "and is watched again");
+        drop(held);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     /// What the fake feed does next.
     #[derive(Clone, Copy, PartialEq)]
