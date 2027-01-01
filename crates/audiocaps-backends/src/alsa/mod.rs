@@ -10,5 +10,6 @@
 //!   read, never written.
 
 pub mod active;
+mod config;
 pub mod dump;
 pub mod live;

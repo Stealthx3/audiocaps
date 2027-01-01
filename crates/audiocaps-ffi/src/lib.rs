@@ -15,7 +15,8 @@
 //!   an internal thread ([`AC_WATCH_THREAD`]) or through a pollable fd and [`ac_watch_dispatch`] on
 //!   the application's own thread (for Qt or GLib loops).
 //!
-//! This is the only crate that uses `unsafe`; it holds no logic beyond marshalling.
+//! The only `unsafe` code is here and in the backends' `alsa::config`; this crate holds no logic beyond
+//! marshalling.
 
 #![allow(unsafe_code)]
 

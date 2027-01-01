@@ -26,6 +26,8 @@ tar = "0.4"
 flate2 = "1"
 expect-test = "1"
 alsa = "0.12"
+# The same version the alsa crate uses; for `snd_config_update_r`, which that crate does not wrap.
+alsa-sys = "0.6"
 pipewire = "0.10"
 libpulse-binding = { version = "2.30", default-features = false }
 jack = { version = "0.14", default-features = false, features = ["dynamic_loading"] }

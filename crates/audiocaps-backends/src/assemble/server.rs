@@ -423,7 +423,15 @@ impl Ctx<'_> {
                 ),
                 None => Value::unknown(
                     UnknownReason::NotExposed,
-                    Some("the server lists no passthrough formats for this node".into()),
+                    Some(
+                        match v.dump.kind {
+                            ServerKind::PipeWire => {
+                                "the server lists no passthrough formats for this node"
+                            }
+                            ServerKind::PulseAudio => "the server lists no formats for this node",
+                        }
+                        .into(),
+                    ),
                 ),
             });
         }

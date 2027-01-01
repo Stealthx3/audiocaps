@@ -8,6 +8,16 @@ within v1).
 
 ## [Unreleased]
 
+C ABI 1 and snapshot schema 1.8.0 are unchanged.
+
+### Fixed
+
+- **Reading the ALSA configuration could crash the app** on Linux when another thread opened a sound card at the same
+  moment: a second AudioCaps context, or the app itself. AudioCaps saved the configuration tree that alsa-lib shares
+  with the whole process while alsa-lib was still loading files into it. It now reads the files into a tree of its own.
+- PulseAudio: passthrough is now unknown, with the reason, for an output or input whose formats the server doesn't list.
+  It was reported as known to have none.
+
 ## [1.1.6] - 2027-01-01
 
 A memory fix for Linux. C ABI 1 and snapshot schema 1.8.0 are unchanged.

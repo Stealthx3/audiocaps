@@ -132,7 +132,7 @@ impl PulseSession {
                     ..Node::default()
                 };
                 fill(&mut n, &s.proplist, &s.sample_spec, &s.channel_map);
-                n.iec958_codecs = Some(
+                n.iec958_codecs = super::listed(
                     s.formats
                         .iter()
                         .filter_map(|f| {
@@ -170,7 +170,7 @@ impl PulseSession {
                     ..Node::default()
                 };
                 fill(&mut n, &s.proplist, &s.sample_spec, &s.channel_map);
-                n.iec958_codecs = Some(
+                n.iec958_codecs = super::listed(
                     s.formats
                         .iter()
                         .filter_map(|f| {
