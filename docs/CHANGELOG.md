@@ -8,7 +8,7 @@ within v1).
 
 ## [Unreleased]
 
-## [1.1.7]
+## [1.1.7] - 2027-01-01
 
 Three fixes for Linux. C ABI 1 and snapshot schema 1.8.0 are unchanged.
 
