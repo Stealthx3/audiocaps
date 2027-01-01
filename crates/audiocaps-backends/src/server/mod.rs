@@ -14,6 +14,8 @@
 pub mod pactl;
 pub mod presence;
 #[cfg(target_os = "linux")]
+mod pulse_context;
+#[cfg(target_os = "linux")]
 pub mod pulse_live;
 #[cfg(not(target_os = "linux"))]
 #[path = "pulse_live_other.rs"]
