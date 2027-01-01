@@ -8,6 +8,12 @@ Open items (not phase tasks):
 
 - Confirm whether the TV-to-receiver link runs as eARC or plain ARC.
 - Buy a UAC2 USB DAC for testing, or accept fixture-only USB coverage.
+- For 1.3, or a 1.1.8 if one comes for another reason: over SSH with X11 forwarding, an X server that accepts the
+  connection and never answers keeps the single turn in `server/pulse_context.rs`. Until that connection ends, every later
+  probe in the process reports PulseAudio as `timeout`, also when a new connection would work, and `deadline_ms` 0 waits
+  without end. Found by reading the code, not reproduced. The fix must give the turn back without letting two threads
+  into libXau at once. Test (`tests/pulse_x11.rs`): a server that stays silent for the first connection and works for the
+  next; a later probe in the same process must read PulseAudio, and one with `deadline_ms` 0 must end.
 
 ## Phase 1 — Scaffold, model, schema
 
