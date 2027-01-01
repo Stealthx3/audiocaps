@@ -1,10 +1,10 @@
 # AudioCaps 1.2 — Windows (WS3)
 
-Status: **not tagged yet** (31 Dec 2026). This page said "released on 30 Dec", but no tag or release was made. 1.2.0
-now also carries the 1.1.4 fixes, the two Windows fixes of the release review and the Visual C++ runtime built in.
-It is tagged as described under [How it is released](#how-it-is-released), after the maintainer's test on a
-Windows PC. The plan and design are in [WINDOWS.md](WINDOWS.md), and the tasks in
-[PLAN.md](PLAN.md) (Phase 11).
+Status: **on hold, not tagged** (1 Jan 2027), until the maintainer's test on a Windows PC and their own yes after it. The
+approval of 30 Dec this page once named no longer counts, and no tag or release was made on it. 1.2.0 now also carries
+the fixes of 1.1.4 and 1.1.6, the two Windows fixes of the release review and the Visual C++ runtime built in. It is
+released from `release/1.2.x`, as described under [How it is released](#how-it-is-released). The plan and design are in
+[WINDOWS.md](WINDOWS.md), and the tasks in [PLAN.md](PLAN.md) (Phase 11).
 
 ## What 1.2 adds
 
@@ -26,7 +26,7 @@ Windows PC. The plan and design are in [WINDOWS.md](WINDOWS.md), and the tasks i
   soname. On Windows the library is `audiocaps.dll`, with `audiocaps.lib` and the same header.
 - **Snapshot schema:** 1.9.0, additive. The new enum values appear only in snapshots taken on Windows.
   Linux goldens differ from v1.1.3 only in `schema_version`: 13 files, one line each.
-- **Linux behaviour:** as 1.1.4. The Linux readers are behind `cfg(target_os = "linux")`, and the lab
+- **Linux behaviour:** as 1.1.4, with the memory fix of 1.1.6. The Linux readers are behind `cfg(target_os = "linux")`, and the lab
   gate and examples gate pass.
 
 ## The gate (11.9), as run on 25 Dec 2026
@@ -77,21 +77,24 @@ Other limits, all stated in WINDOWS.md:
 
 ## How it is released
 
-Set on 31 Dec 2026, replacing the plan of tagging the build of 25 Dec with only the zbus fix: with 1.1.4 out, that
-would have taken 1.1.4's fixes away from anyone updating to 1.2.0.
+Set on 1 Jan 2027, replacing the plan of 31 Dec to tag 4852f76 on `main`: that commit has the PipeWire memory fault
+that 1.1.6 fixes, and `main` has moved on to 1.3.
 
-1. The tag goes on `main`, on the merge commit of the pull request that wrote this step. Since c4b72e7, only two source
-   files of the command-line tool changed (`capture.rs`, `redact.rs`: digit-only USB serials in Linux captures);
-   the rest is scripts, CI, test data and documents. Nothing else lands on `main` before the tag, or the tag goes on
-   that commit all the same. `release/1.2.x` stays at c4b72e7: `release.yml` takes packages only from a CI run on
-   `main`, so a commit made on the branch can't be released.
-2. Both packages are the artifacts of that commit's CI run on `main`, built and checked by `package-windows.ps1`
-   (Windows, MSVC) and `build-portable.sh` with `package-release.sh` (Linux, Ubuntu 24.04 container). Nothing is
-   rebuilt: MSVC builds aren't byte-for-byte reproducible. The run's last job reads everything in both files with
-   `icesuite pii archive` and fails on personal data, a home directory or a file it can't read.
-3. The maintainer's hardware test runs on the Windows files of c4b72e7. It covers devices, formats and HDMI, which are
-   the same code in the released commit. The files that ship come from a later build, and the notes must say so (step 5).
-4. Before the tag, on the released commit: the Linux gates of the table above, and in the Windows 11 guest one
-   `capture`, imported and replayed. A fix found by the hardware test means a new commit on `main`.
+1. The tag goes on the last commit of `release/1.2.x`. That is 4852f76 with the PipeWire fix and zbus 6.12 (eb70afc, the
+   commit the lab gates ran on), and after it only documents and the two workflow files. Pull requests into the
+   branch are merged without a squash, so eb70afc stays in its history.
+2. Both packages are the artifacts of that commit's own CI run on `release/1.2.x`, built and checked by
+   `package-windows.ps1` (Windows, MSVC) and `build-portable.sh` with `package-release.sh` (Linux, Ubuntu 24.04
+   container). `release.yml` takes them from a passed run of a push to `main` or a `release/*` branch, and only from the
+   run of exactly the tagged commit. Nothing is rebuilt: MSVC builds aren't byte-for-byte reproducible. The run's last job
+   reads everything in both files with `icesuite pii archive` and fails on personal data, a home directory or a file
+   it can't read.
+3. The maintainer's hardware test runs on the Windows files of c4b72e7. It covers devices, formats and HDMI, and
+   `audiocaps.dll` and the device readers have the same Windows code in the released commit. In `audiocaps.exe` only
+   the redaction of captures differs (`capture.rs`, `redact.rs`: serials of digits only); that was tested in the Windows 11
+   guest on 4852f76 on 31 Dec (capture, import and replay). The files that ship come from a later build, and the notes
+   must say so (step 5).
+4. Before the tag: the maintainer's test and their own yes, then the release date in the changelog, as a pull request to
+   `release/1.2.x`. A fix found by the test goes into the same branch, and the gates it touches run again.
 5. Pushing the tag publishes the release with `docs/release-notes/v1.2.0.md`. If the test covered real HDMI
    equipment, the "Not tested yet" section is corrected on the release page, and names the build the test ran on (c4b72e7).
