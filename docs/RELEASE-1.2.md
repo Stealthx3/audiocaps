@@ -2,7 +2,7 @@
 
 Status: **on hold, not tagged** (1 Jan 2027), until the maintainer's test on a Windows PC and their own yes after it. The
 approval of 30 Dec this page once named no longer counts, and no tag or release was made on it. 1.2.0 now also carries
-the fixes of 1.1.4 and 1.1.6, the two Windows fixes of the release review and the Visual C++ runtime built in. It is
+the fixes of 1.1.4, 1.1.6 and 1.1.7, the two Windows fixes of the release review and the Visual C++ runtime built in. It is
 released from `release/1.2.x`, as described under [How it is released](#how-it-is-released). The plan and design are in
 [WINDOWS.md](WINDOWS.md), and the tasks in [PLAN.md](PLAN.md) (Phase 11).
 
@@ -26,7 +26,7 @@ released from `release/1.2.x`, as described under [How it is released](#how-it-i
   soname. On Windows the library is `audiocaps.dll`, with `audiocaps.lib` and the same header.
 - **Snapshot schema:** 1.9.0, additive. The new enum values appear only in snapshots taken on Windows.
   Linux goldens differ from v1.1.3 only in `schema_version`: 13 files, one line each.
-- **Linux behaviour:** as 1.1.4, with the memory fix of 1.1.6. The Linux readers are behind `cfg(target_os = "linux")`, and the lab
+- **Linux behaviour:** as 1.1.4, with the fixes of 1.1.6 and 1.1.7. The Linux readers are behind `cfg(target_os = "linux")`, and the lab
   gate and examples gate pass.
 
 ## The gate (11.9), as run on 25 Dec 2026
@@ -80,9 +80,9 @@ Other limits, all stated in WINDOWS.md:
 Set on 1 Jan 2027, replacing the plan of 31 Dec to tag 4852f76 on `main`: that commit has the PipeWire memory fault
 that 1.1.6 fixes, and `main` has moved on to 1.3.
 
-1. The tag goes on the last commit of `release/1.2.x`. That is 4852f76 with the PipeWire fix and zbus 6.12 (eb70afc, the
-   commit the lab gates ran on), and after it only documents and the two workflow files. Pull requests into the
-   branch are merged without a squash, so eb70afc stays in its history.
+1. The tag goes on the last commit of `release/1.2.x`. That is 4852f76 with the PipeWire fix and zbus 6.12
+   (eb70afc) and the three Linux fixes of 1.1.7 (616b067, #79). The lab gates ran on both commits. After 616b067 come
+   only documents. Pull requests into the branch are merged without a squash, so both stay in its history.
 2. Both packages are the artifacts of that commit's own CI run on `release/1.2.x`, built and checked by
    `package-windows.ps1` (Windows, MSVC) and `build-portable.sh` with `package-release.sh` (Linux, Ubuntu 24.04
    container). `release.yml` takes them from a passed run of a push to `main` or a `release/*` branch, and only from the
@@ -90,9 +90,10 @@ that 1.1.6 fixes, and `main` has moved on to 1.3.
    reads everything in both files with `icesuite pii archive` and fails on personal data, a home directory or a file
    it can't read.
 3. The maintainer's hardware test runs on the Windows files of c4b72e7. It covers devices, formats and HDMI, and
-   `audiocaps.dll` and the device readers have the same Windows code in the released commit. In `audiocaps.exe` only
-   the redaction of captures differs (`capture.rs`, `redact.rs`: serials of digits only); that was tested in the Windows 11
-   guest on 4852f76 on 31 Dec (capture, import and replay). The files that ship come from a later build, and the notes
+   the Windows device readers (`wasapi`) are the same in the released commit. Two things differ: how PulseAudio data in a
+   Linux capture is read (1.1.7's passthrough fix, which no Windows PC's own sound goes through), and in `audiocaps.exe`
+   the redaction of captures (`capture.rs`, `redact.rs`: serials of digits only). The redaction was tested in the
+   Windows 11 guest on 4852f76 on 31 Dec (capture, import and replay). The files that ship come from a later build, and the notes
    must say so (step 5).
 4. Before the tag: the maintainer's test and their own yes, then the release date in the changelog, as a pull request to
    `release/1.2.x`. A fix found by the test goes into the same branch, and the gates it touches run again.

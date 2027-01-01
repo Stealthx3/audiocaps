@@ -58,6 +58,8 @@ and libpulse dynamically; libjack is loaded lazily when present.
    `.sha256`. Two builds of one commit give the same archive: every file in it gets the commit's time, and CI builds
    it twice to check. In the lab guest, which has no git history, set `SOURCE_DATE_EPOCH` to the output of
    `git log -1 --format=%ct`.
+   To fetch the archive from a CI run, give `gh run download` a folder by its full path
+   (`-D /full/path`): gh 2.46 refuses the current folder (`.`) with "would result in path traversal".
 
 ## After 1.0
 
