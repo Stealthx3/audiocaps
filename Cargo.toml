@@ -5,7 +5,7 @@ members = ["crates/*"]
 exclude = ["fuzz"]
 
 [workspace.package]
-version = "1.1.6"
+version = "1.1.7"
 edition = "2024"
 rust-version = "1.99"
 license = "LGPL-2.1-or-later"
@@ -26,6 +26,8 @@ tar = "0.4"
 flate2 = "1"
 expect-test = "1"
 alsa = "0.12"
+# The same version the alsa crate uses; for `snd_config_update_r`, which that crate does not wrap.
+alsa-sys = "0.6"
 pipewire = "0.10"
 libpulse-binding = { version = "2.30", default-features = false }
 jack = { version = "0.14", default-features = false, features = ["dynamic_loading"] }
@@ -35,7 +37,7 @@ zbus = "6.12"
 # 6.9 turned it on for the whole build; 6.10 and later use zruntime 0.3 and don't, so it's declared here.
 zruntime = { version = "0.2", features = ["helper"] }
 cec_linux = "0.2"
-nix = { version = "0.31", default-features = false, features = ["inotify", "poll", "resource"] }
+nix = { version = "0.31", default-features = false, features = ["inotify", "poll", "resource", "signal"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

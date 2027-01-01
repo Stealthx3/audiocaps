@@ -7,12 +7,11 @@
 //!   prepared, started or written, and the handle is closed straight away.
 //! - Control devices are opened read-only in effect: elements are listed and read, never written,
 //!   locked or subscribed.
-//! - The configuration is read with `snd_config_update`, which loads files only; no PCM plugin
-//!   is instantiated, so nothing connects to PulseAudio, PipeWire or JACK.
+//! - The configuration is read with `snd_config_update_r`, which loads files only, into a tree of
+//!   our own; no PCM plugin is instantiated, so nothing connects to PulseAudio, PipeWire or JACK.
 
 use alsa::hctl::HCtl;
 use alsa::pcm::{Access, Format, HwParams, PCM};
-use alsa::{Direction, Output};
 
 use super::dump::{
     AlsaDump, CardDump, ControlDump, DUMP_FORMAT, HwRanges, NotOpened, PcmDump, PcmResult,
@@ -34,22 +33,10 @@ pub fn wanted_control(name: &str) -> bool {
     name.ends_with(" Jack") || name.starts_with("IEC958") || name == "ELD"
 }
 
-static CONFIG_CACHE: std::sync::Mutex<Option<std::sync::Arc<String>>> = std::sync::Mutex::new(None);
-
-/// Reads the global configuration as alsa-lib loads it. alsa-lib reloads only when a
-/// configuration file changed; until then the saved text is reused.
+/// Reads the configuration files as alsa-lib loads them, without touching the configuration that
+/// alsa-lib shares with the rest of the process (see `config`).
 pub fn read_config() -> Result<std::sync::Arc<String>, String> {
-    let reloaded = alsa::config::update().map_err(|e| e.to_string())?;
-    let mut cache = CONFIG_CACHE.lock().unwrap_or_else(|e| e.into_inner());
-    if !reloaded && let Some(c) = cache.as_ref() {
-        return Ok(c.clone());
-    }
-    let cfg = alsa::config::update_ref().map_err(|e| e.to_string())?;
-    let mut out = Output::buffer_open().map_err(|e| e.to_string())?;
-    cfg.save(&mut out).map_err(|e| e.to_string())?;
-    let text = std::sync::Arc::new(out.buffer_string(|b| String::from_utf8_lossy(b).into_owned()));
-    *cache = Some(text.clone());
-    Ok(text)
+    super::config::read()
 }
 
 /// Reads the wanted controls of one card.
@@ -192,8 +179,8 @@ pub fn read_pcm(
     let sink = sink_signature(root, card);
     read_pcm_with(root, card, device, stream, managing_server, sink, || {
         let dir = match stream {
-            StreamDir::Playback => Direction::Playback,
-            StreamDir::Capture => Direction::Capture,
+            StreamDir::Playback => alsa::Direction::Playback,
+            StreamDir::Capture => alsa::Direction::Capture,
         };
         let pcm = PCM::new(&format!("hw:{card},{device}"), dir, true)?;
         let r = HwParams::any(&pcm).map(|hw| ranges(&pcm, &hw));

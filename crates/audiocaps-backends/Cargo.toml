@@ -16,6 +16,7 @@ audiocaps-rules.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 alsa.workspace = true
+alsa-sys.workspace = true
 pipewire.workspace = true
 libpulse-binding.workspace = true
 nix.workspace = true

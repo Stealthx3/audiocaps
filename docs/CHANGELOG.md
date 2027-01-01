@@ -8,6 +8,27 @@ within v1).
 
 ## [Unreleased]
 
+## [1.1.7] - 2027-01-01
+
+Three fixes for Linux. C ABI 1 and snapshot schema 1.8.0 are unchanged.
+
+### Fixed
+
+- **Reading the ALSA configuration could crash the app** on Linux when another thread opened a sound card at the same
+  moment: a second AudioCaps context, or the app itself. AudioCaps saved the configuration tree that alsa-lib shares
+  with the whole process while alsa-lib was still loading files into it. It now reads the files into a tree of its own.
+- **Over SSH with X11 forwarding, several first probes at once could crash the app.** libpulse connects to the X server
+  there, and libXau, the library that finds the X11 password file, isn't thread-safe. AudioCaps now makes one such
+  connection at a time, on a thread of its own. An X server that doesn't answer no longer holds up the whole probe
+  (PulseAudio is then unknown, with the reason `timeout`), and one that hangs up no longer ends the app with `SIGPIPE`.
+- PulseAudio: passthrough is now unknown, with the reason, for an output or input whose formats the server doesn't list.
+  It was reported as known to have none.
+
+### Added
+
+- `scripts/gate-threads.sh`: several contexts make the process's first probe at once, with two sound cards, also while
+  the app opens the cards itself. Release check, not part of the library.
+
 ## [1.1.6] - 2027-01-01
 
 A memory fix for Linux. C ABI 1 and snapshot schema 1.8.0 are unchanged.

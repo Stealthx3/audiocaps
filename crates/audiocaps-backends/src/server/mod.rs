@@ -13,6 +13,7 @@
 
 pub mod pactl;
 pub mod presence;
+mod pulse_context;
 pub mod pulse_live;
 pub mod pw_live;
 pub mod pwdump;
@@ -271,6 +272,12 @@ pub(crate) const KEPT_PROPS: &[&str] = &[
 /// Whether a property is kept.
 pub(crate) fn kept(key: &str) -> bool {
     KEPT_PROPS.contains(&key)
+}
+
+/// The encodings a PulseAudio sink or source lists. Every node takes at least `pcm`, so an empty
+/// list means the server didn't say (older servers, some modules): unknown, not "none".
+pub(crate) fn listed(encodings: Vec<String>) -> Option<Vec<String>> {
+    (!encodings.is_empty()).then_some(encodings)
 }
 
 /// Parses a leading integer out of strings like `"[ 44100 48000 ]"`.

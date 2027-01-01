@@ -16,7 +16,7 @@ _Standard: VM-LAB-STANDARD v1.4 · Created 2026-11-08_
 ## Guests (watch in virt-manager → QEMU/KVM)
 | Guest | Kind | Base | vCPU/RAM | Purpose | Snapshots |
 |---|---|---|---|---|---|
-| lab-audiocaps-main | vm | lab-base-debian13 | 4 / 6 GB | Rust build, tests, cargo-deny | clean, provisioned |
+| lab-audiocaps-main | vm | lab-base-debian13 | 4 / 6 GB | Rust build, tests, cargo-deny; two sound cards (emulated HDA, snd-dummy) on the standard kernel for `gate-threads.sh` | clean, provisioned (both without the sound setup: run `provision.sh` after a revert) |
 | lab-audiocaps-capture | vm | lab-base-debian13 | 4 / 6 GB | capture fixtures: PipeWire, PulseAudio, ALSA-only; 2 emulated ich9 HDA cards, standard (non-cloud) kernel; snapshot `usb-audio` adds an emulated USB Audio (UAC1) device and the phase 2 CLI; `phase3` adds the phase 3 CLI, libasound2-dev and snd-virmidi/snd-seq-dummy loaded at boot; `phase4` adds libpipewire/libpulse dev packages and clang, and pins VirMIDI to card index 10; `phase7` adds libjack-jackd2-dev and v4l-utils | audio-base, tooling, usb-audio, phase3, phase4, phase7 |
 
 | lab-audiocaps-snap | vm | noble-base (Ubuntu 24.04 cloud image, used read-only as backing) | 4 / 6 GB | phase 9 sandbox gate, Snap half: snapd strict, PipeWire, rtkit, xdg-desktop-portal, 2 emulated ich9 HDA cards, vivid CEC (linux-modules-extra) | clean, gate (provisioned by `gate-sandbox.sh setup`, shut off) |
@@ -25,12 +25,15 @@ Other projects' lab guests may be running; never run more than 3 guests at once.
 while `capture` runs if needed.
 
 ## Provisioning
-- scripts/provision.sh: Rust toolchain (rustup, pinned by rust-toolchain.toml), build deps (pkg-config, clang, libasound2-dev, libpipewire-0.3-dev, libpulse-dev, libdbus-1-dev), cargo-deny.
+- scripts/provision.sh: Rust toolchain (rustup, pinned by rust-toolchain.toml), build deps (pkg-config, clang, libasound2-dev, libpipewire-0.3-dev, libpulse-dev, libdbus-1-dev), cargo-deny; the standard kernel, alsa-utils and snd-dummy. Reboot the guest when it says so.
 
 ## Fuzzing (phase 2)
 - `fuzz/` is its own Cargo workspace on a pinned nightly (`fuzz/rust-toolchain.toml`), built with cargo-fuzz in `lab-audiocaps-main` only.
 - `scripts/lab.sh run 'bash scripts/fuzz.sh seed'` copies fixture files into `fuzz/corpus/`; `... fuzz.sh start <seconds>` runs every target detached (survives the SSH session); `... fuzz.sh summary` prints status, executions and crash count (exit 1 on any crash); `... fuzz.sh stop`.
 - Corpora, logs and artifacts are git-ignored, and `lab.sh push` leaves them in place.
+
+## Threads (release 1.1.7)
+- `scripts/lab.sh run 'bash scripts/gate-threads.sh'` (main): several contexts make the process's first probe at once, with two sound cards, also while the app opens the cards itself. 300 processes a case by default; give another number as the argument.
 
 ## Capture workflow
 - `scripts/lab.sh revert tooling capture`, then `scripts/lab.sh run -r capture 'bash scripts/capture-stack.sh <alsa-only|pipewire|pulseaudio>'` (runs `check-passive.sh`), then `scripts/lab.sh pull '/home/lab/captures/*' captures capture` before the next revert.
@@ -82,6 +85,7 @@ while `capture` runs if needed.
 - 2026-11-14 — capture: snapshot `phase7` (+ libjack-jackd2-dev, v4l-utils). lab-pulseaudio recaptured with `/usr/share/alsa/pulse-alsa.conf`.
 - 2026-11-13 — main: podman, mono-mcs, mono-runtime, valgrind; cbindgen 0.29.2 (cargo install). capture (no snapshot): flatpak, snapd, rtkit, xdg-desktop-portal, PipeWire stack, the freedesktop 24.08 runtime from Flathub. New guest `lab-audiocaps-snap` (Ubuntu 24.04) on `noble-base.qcow2` with a second ich9 HDA added by virt-xml.
 - 2026-11-21 — All guests moved to the libvirt pool `VMDisks` (`LAB_POOL=VMDisks`; `lab.sh doctor` fails on `default`). `lab-audiocaps-snap` was damaged in the move: destroyed and recreated in VMDisks on `noble-base.qcow2`, second ich9 HDA added, provisioned with `GATE_FLATPAK=0 gate-sandbox.sh setup`, snapshot `gate`. The snap half of the sandbox gate reran with the same results as 2026-11-13.
+- 2027-01-01 — main: linux-image-amd64 (made the default), alsa-utils, libasound2-plugins, snd-dummy at boot and `lab` in the group audio, for `gate-threads.sh`. Not in a snapshot. The guest's disk was trimmed the same day.
 
 ## Release 1.1 checks
 - `scripts/gate-watch-ctl.sh` in `capture` (from `phase7`, no server running), with the 1.1 CLI copied in (`AUDIOCAPS=~/audiocaps-1.1`): it adds a user control `HDMI/DP,pcm=0 Jack` to a snd-dummy card and toggles it. The watch must re-probe within a second each time, and ignore a volume change.

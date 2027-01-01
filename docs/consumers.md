@@ -51,6 +51,10 @@ ac_snapshot_free(snap); ac_context_free(ctx);
   `ac_snapshot_clone` gives a second handle to the same data.
 - **Contexts** hold the probe thread and the generation counter. Each probe returns a snapshot with
   a higher `generation`. Free a context when you're done. Snapshots outlive it.
+- **Your own threads** may use ALSA during a probe (1.1.7 and later). Over SSH with X11 forwarding, libpulse
+  connects to the X server, and libXau isn't thread-safe. AudioCaps connects from one thread at a time, but
+  can't see your app's own X11 connections: start the app with `XAUTHORITY` set there, or don't open an X11
+  connection while AudioCaps makes its first probe.
 - **Ownership.** `char *` results are yours: free them with `ac_string_free`. `const char *` results
   are borrowed from the handle they came from (endpoint ids live as long as the snapshot).
 - **Errors.** Failing calls return `NULL` or `AC_ERROR`. `ac_last_error()` holds the message for
