@@ -11,9 +11,9 @@ the tarball and checksum, built the same way as 1.1.0. **1.1.4** (release PR
 zbus update; the coordinating session tags `v1.1.4` on its merge commit. The tasks are tracked in `docs/PLAN.md` (Phase 10). **1.1.5** (release PR
 `fix/capture-serials-1.1.5`) removes USB serials from device names in Linux captures, the fix of audiocaps#55 on `main`. **1.1.6** (1 Jan 2027,
 tag `v1.1.6` on `81881ff`; #72, #73) closes a PipeWire session without touching freed memory, a fault of every version since 1.0.0,
-and moves zbus to 6.12. Its tarball is the CI build of that commit. **1.1.7** (#78) reads the ALSA configuration without
+and moves zbus to 6.12. Its tarball is the CI build of that commit. **1.1.7** (1 Jan 2027, tag `v1.1.7` on `ca23e8a`; #78) reads the ALSA configuration without
 touching the tree alsa-lib shares with the app, and no longer calls passthrough known when PulseAudio lists no formats. Over SSH with X11 forwarding it creates its PulseAudio
-context on a thread of its own, one at a time.
+context on a thread of its own, one at a time. Its tarball is the CI build of that commit.
 
 IceFin Player adopted 1.0.0 and found three gaps (icefin-player#283). It works around all three for now,
 so none of them blocks it. 1.1 closes them without breaking 1.0 consumers. This ships as 1.1.0. The
