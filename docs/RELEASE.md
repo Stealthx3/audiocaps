@@ -50,12 +50,14 @@ and libpulse dynamically; libjack is loaded lazily when present.
 ## Steps to cut the release
 
 1. Merge `chore/release-1.0.0` into `main`.
-2. In the build VM: `scripts/lab.sh run 'bash scripts/gate.sh && bash scripts/gate-examples.sh && bash scripts/build-portable.sh && bash scripts/package-release.sh'`.
+2. In the build VM: `scripts/lab.sh run 'bash scripts/gate.sh && bash scripts/gate-examples.sh && bash scripts/gate-threads.sh && bash scripts/build-portable.sh && bash scripts/package-release.sh'`.
 3. Set the date on the `[1.0.0]` heading in `docs/CHANGELOG.md`, and log the release in
    `docs/DECISIONS.md`.
 4. `git tag -s v1.0.0` (or `-a`), then push `main` and the tag.
 5. Create the GitHub release from the `[1.0.0]` changelog section, and attach the tarball and
-   `.sha256`.
+   `.sha256`. Two builds of one commit give the same archive: every file in it gets the commit's time, and CI builds
+   it twice to check. In the lab guest, which has no git history, set `SOURCE_DATE_EPOCH` to the output of
+   `git log -1 --format=%ct`.
 
 ## After 1.0
 

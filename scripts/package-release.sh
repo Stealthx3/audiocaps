@@ -10,6 +10,9 @@ cd "$(dirname "$0")/.."
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 name="audiocaps-$version-linux-x86_64"
 P=target/portable
+# Every file in the archive gets the time of the commit, so that equal files give an equal archive.
+epoch="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || true)}"
+[ -n "$epoch" ] || { echo "no git history here: set SOURCE_DATE_EPOCH to the commit's time (git log -1 --format=%ct)" >&2; exit 1; }
 D="target/dist/$name"
 [ -x "$P/audiocaps" ] && [ -f "$P/libaudiocaps.so.1" ] || { echo "run scripts/build-portable.sh first" >&2; exit 1; }
 . scripts/free-space.sh
@@ -29,7 +32,8 @@ cp LICENSE NOTICE README.md docs/CHANGELOG.md docs/consumers.md docs/rules.md "$
 cp -r examples packaging "$D/share/doc/audiocaps/"
 strip --strip-unneeded "$D/bin/audiocaps" "$D/lib/libaudiocaps.so.1"
 
-tar -C target/dist --owner=0 --group=0 --sort=name --mode="u+rwX,go+rX,go-w" -czf "target/dist/$name.tar.gz" "$name"
+tar -C target/dist --format=gnu --mtime="@$epoch" --owner=0 --group=0 --numeric-owner --sort=name --mode="u+rwX,go+rX,go-w" \
+  -cf - "$name" | gzip -n > "target/dist/$name.tar.gz"
 (cd target/dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
 
 # Check the tarball from scratch.
@@ -48,5 +52,7 @@ if [ -f target/examples-gate/htpc.c.txt ]; then
     && echo "C example vs in-tree build: identical" || { echo "C example FAIL: output differs"; fail=1; }
 fi
 lic="$(find "$R" -type f | wc -l)"
+# When two archives differ, these show whether the builds do.
+(cd "$R" && sha256sum bin/audiocaps lib/libaudiocaps.so.1)
 echo "files: $lic; size: $(du -h "target/dist/$name.tar.gz" | cut -f1); $(cat "target/dist/$name.tar.gz.sha256")"
 [ "$fail" = 0 ] && echo "package: PASS" || { echo "package: FAIL"; exit 1; }
