@@ -29,7 +29,8 @@ Findings are computed only when `findings` is in the probe scope (effective sets
 
 Operators: `all`, `any`, `not`, `known`, `nonempty`, `eq`, `ne`, `gt`, `ge`, `lt`, `le`,
 `contains`, `intersects`, `subset`, `not_subset`. The first operand is a fact name; later
-operands are literals, or fact names when written `$name`. Hints fill `{fact}` placeholders. The
+operands are literals, or fact names when written `$name`. Hints fill `{fact}` placeholders;
+a fact the snapshot lacks reads as "unknown". The
 evaluator is a closed interpreter: packs are data and can't run code.
 
 Load order: the bundled pack, then `/usr/share/audiocaps/rules.d/*.json`,

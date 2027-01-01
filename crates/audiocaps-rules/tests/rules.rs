@@ -12,6 +12,44 @@ fn cases() -> Vec<Case> {
     serde_json::from_value(j["cases"].clone()).unwrap()
 }
 
+/// Facts a hint prints although its rule doesn't test them: they read as "unknown" when the snapshot lacks
+/// them, and the sentence must still make sense.
+const OPTIONAL: [(&str, &str); 7] = [
+    ("RATE_CAPPED_BY_SERVER", "g.clock.allowed_rates"),
+    ("CHANNELS_DOWNMIXED", "e.server.profile"),
+    ("USB_BANDWIDTH_LIMITED", "e.usb.speed"),
+    ("BT_BITRATE_LIMITED", "e.bt.available"),
+    ("BT_BITRATE_LIMITED", "e.bt.negotiated"),
+    ("SANDBOX_PERMISSION_MISSING", "g.sandbox.required_fixes"),
+    ("SINK_CHANGED", "e.sink.key"),
+];
+
+#[test]
+fn hints_print_tested_or_listed_facts() {
+    let mut untested = vec![];
+    for (rule, _) in &RuleSet::bundled().rules {
+        let when = serde_json::to_string(&rule.when).unwrap();
+        for text in rule.hint.values() {
+            for part in text.split('{').skip(1) {
+                let name = part.split_once('}').expect("a closed placeholder").0;
+                let tested = [format!("\"{name}\""), format!("\"${name}\"")]
+                    .iter()
+                    .any(|n| when.contains(n.as_str()));
+                if !tested && !untested.contains(&(rule.code.clone(), name.to_string())) {
+                    untested.push((rule.code.clone(), name.to_string()));
+                }
+            }
+        }
+    }
+    untested.sort();
+    let mut listed: Vec<_> = OPTIONAL
+        .iter()
+        .map(|(c, n)| (c.to_string(), n.to_string()))
+        .collect();
+    listed.sort();
+    assert_eq!(untested, listed);
+}
+
 #[test]
 fn bundled_pack_loads_cleanly() {
     let r = RuleSet::bundled();
