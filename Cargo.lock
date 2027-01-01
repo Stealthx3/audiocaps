@@ -69,7 +69,7 @@ dependencies = [
 
 [[package]]
 name = "audiocaps-backends"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "alsa",
  "audiocaps-model",
@@ -90,7 +90,7 @@ dependencies = [
 
 [[package]]
 name = "audiocaps-cli"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "audiocaps-backends",
  "audiocaps-model",
@@ -105,7 +105,7 @@ dependencies = [
 
 [[package]]
 name = "audiocaps-ffi"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "audiocaps-backends",
  "audiocaps-model",
@@ -117,7 +117,7 @@ dependencies = [
 
 [[package]]
 name = "audiocaps-model"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "expect-test",
  "schemars",
@@ -128,14 +128,14 @@ dependencies = [
 
 [[package]]
 name = "audiocaps-parse"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "audiocaps-model",
 ]
 
 [[package]]
 name = "audiocaps-rules"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "audiocaps-model",
  "serde",
