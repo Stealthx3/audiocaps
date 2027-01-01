@@ -30,6 +30,7 @@ Snapshot schema 1.10.0 (additive), C ABI 1.
   PCI and USB ids (C-21).
 - One panic or one call that never returns no longer disables a context for good (C-28). The next probe works again.
   A failure inside the library has its own reason, `internal`, so it can be told from a slow system (`timeout`).
+  A request whose caller has stopped waiting is skipped.
 - The HDMI Forum data is read from a sink capability data block (extended tag 0x79) too. Such a sink had no FRL rate
   (C-27).
 
