@@ -60,11 +60,23 @@ static void *probe(void *arg) {
     ac_context_free(c);
     return NULL;
 }
+/* The mistake of AudioCaps 1.1.6: writes out the configuration that alsa-lib shares. */
+static void *save_shared(void) {
+    for (int i = 0; i < 20; i++) {
+        snd_config_t *c; snd_output_t *o;
+        if (snd_config_update_ref(&c) < 0 || snd_output_buffer_open(&o) < 0) exit(5);
+        snd_config_save(c, o);
+        snd_output_close(o);
+        snd_config_unref(c);
+    }
+    return NULL;
+}
 static void *app(void *arg) {
     static const char *names[] = {"default", "hw:0", "plughw:0", "sysdefault", "hw:1", "front"};
     const char *lazy = getenv("LAZY_PCMS");
     char name[32];
     pthread_barrier_wait(&start);
+    if (getenv("SAVE_SHARED") && (size_t)arg == 0) return save_shared();
     for (size_t i = (size_t)arg; lazy && i < strtoul(lazy, NULL, 10); i += 4) {
         snd_pcm_t *p;
         snprintf(name, sizeof name, "lazy%zu.x", i);
@@ -119,19 +131,25 @@ done > "$work/alsa/alsa.conf"
 # snd_config_save itself isn't named in a report: alsa-lib's inner functions have no names. These two are what it
 # calls to walk the tree.
 reader='snd_config_(iterator_first|is_array)'
-rc=0
 # Only the ALSA layer, and no limit on reports: the others bring hundreds of harmless ones.
-ALSA_CONFIG_PATH="$work/alsa/alsa.conf" LAZY_PCMS=400 SCOPE='{"layers":["alsa_userspace"]}' timeout 600 \
-  valgrind --tool=helgrind --fair-sched=yes --error-limit=no --num-callers=20 --log-file="$work/helgrind" "$work/threads" 2 4 || rc=$?
-if [ "$rc" != 0 ] || ! grep -q 'ERROR SUMMARY' "$work/helgrind"; then
-  say "races: helgrind did not finish (exit $rc)"; tail -n 5 "$work/helgrind"; fail=1
-elif grep -qE "$reader" "$work/helgrind"; then
-  say "races: FAILED, another thread changes the configuration that AudioCaps writes out"
-  grep -m1 -B12 -A12 -E "$reader" "$work/helgrind"; fail=1
-elif ! grep -q 'snd_config_remove' "$work/helgrind"; then
-  say "races: FAILED, no open changed alsa-lib's configuration meanwhile; the check proves nothing"; fail=1
-else
-  say "races: none with snd_config_save"
+helgrind() { # [VAR=value...] PROBING APP
+  local rc=0
+  env ALSA_CONFIG_PATH="$work/alsa/alsa.conf" LAZY_PCMS=400 SCOPE='{"layers":["alsa_userspace"]}' "${@:1:$#-2}" timeout 600 \
+    valgrind --tool=helgrind --fair-sched=yes --error-limit=no --num-callers=20 --log-file="$work/helgrind" \
+    "$work/threads" "${@: -2}" || rc=$?
+  [ "$rc" = 0 ] && grep -q 'ERROR SUMMARY' "$work/helgrind" && return 0
+  say "races: helgrind did not finish (exit $rc)"; tail -n 5 "$work/helgrind"; fail=1; return 1
+}
+# The control: a thread that writes out the shared configuration itself must be caught, or the check proves nothing.
+if helgrind SAVE_SHARED=1 0 4; then
+  if grep -qE "$reader" "$work/helgrind"; then say "races: the control is caught"
+  else say "races: FAILED, the control was not caught; the check proves nothing"; fail=1; fi
+fi
+if helgrind 2 4; then
+  if grep -qE "$reader" "$work/helgrind"; then
+    say "races: FAILED, another thread changes the configuration that AudioCaps writes out"
+    grep -m1 -B12 -A12 -E "$reader" "$work/helgrind"; fail=1
+  else say "races: none with snd_config_save"; fi
 fi
 cat > "$work/slow.c" <<'C'
 /* LD_PRELOAD library that makes a fault show on every run.
