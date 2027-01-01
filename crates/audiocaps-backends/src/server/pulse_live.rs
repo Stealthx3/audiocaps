@@ -291,7 +291,8 @@ impl PulseSession {
 
     /// Pumps events without blocking. Fails when the connection is gone.
     pub fn pump(&mut self) -> Result<(), String> {
-        loop {
+        // Bounded, so a flood of events can't hold up the watch; the next call takes the rest.
+        for _ in 0..256 {
             match self.mainloop.iterate(false) {
                 IterateResult::Success(0) => return Ok(()),
                 IterateResult::Success(_) => {}
@@ -304,6 +305,7 @@ impl PulseSession {
                 return Err("PulseAudio connection lost".into());
             }
         }
+        Ok(())
     }
 
     /// Re-runs the introspection queries on the open connection (after an event).
