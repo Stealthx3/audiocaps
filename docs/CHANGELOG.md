@@ -8,6 +8,21 @@ within v1).
 
 ## [Unreleased]
 
+## [1.1.6]
+
+A memory fix for Linux. C ABI 1 and snapshot schema 1.8.0 are unchanged.
+
+### Fixed
+
+- **Closing a PipeWire session wrote to memory that was already freed**, on every probe on Linux with PipeWire running and
+  since 1.0.0. In an app with several threads that could damage other data and crash the app. Each such probe also lost
+  the memory of the objects it had read.
+
+### Changed
+
+- zbus is now 6.12, past RUSTSEC-2026-0752: a D-Bus service could deadlock. AudioCaps is only a client, so earlier
+  releases aren't affected.
+
 ## [1.1.5] - 2026-12-31
 
 A privacy fix for `audiocaps capture` on Linux. The library, C ABI 1 and snapshot schema 1.8.0 are unchanged; only
