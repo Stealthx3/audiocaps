@@ -54,7 +54,7 @@ fn hints_print_tested_or_listed_facts() {
 fn bundled_pack_loads_cleanly() {
     let r = RuleSet::bundled();
     assert!(r.issues.is_empty(), "{:?}", r.issues);
-    assert_eq!(r.rules.len(), 29);
+    assert_eq!(r.rules.len(), 31);
     for (rule, _) in &r.rules {
         assert!(
             rule.hint.contains_key("generic"),
