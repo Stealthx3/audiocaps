@@ -140,7 +140,8 @@ Golden snapshots live next to each fixture as `tests/fixtures/<name>.snapshot.js
   opened). A change re-probes the
   watched scope, reusing the sessions' current server state; the update is published as a new
   generation and delivered with its diff. Updates that change nothing in scope are dropped.
-  `AUDIOCAPS_WATCH_TRACE=1` prints per-task timings to stderr.
+  `AUDIOCAPS_WATCH_TRACE=1` prints per-task timings to stderr. A panic in the probe or an event source
+  is caught: the watch reports it (`internal`) and goes on, or ends with `watch_ended` in the diff.
 - Caches: hardware parameter ranges and HDA codec dumps per card (cleared on hotplug), the ALSA
   configuration text (reloaded only when alsa-lib reloads it) and the resolved routing.
 

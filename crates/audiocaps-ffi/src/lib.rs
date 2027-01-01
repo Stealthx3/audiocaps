@@ -709,6 +709,7 @@ pub unsafe extern "C" fn ac_watch_new(
                 let Some(ev) = watch.recv_timeout(Duration::from_millis(100)) else {
                     continue;
                 };
+                let ended = ev.diff.watch_ended;
                 let diff = CString::new(serde_json::to_string(&ev.diff).unwrap_or_default())
                     .unwrap_or_default();
                 match &write {
@@ -731,6 +732,14 @@ pub unsafe extern "C" fn ac_watch_new(
                         }
                     }
                 }
+                if ended {
+                    break;
+                }
+            }
+            // Ended by itself: keep the pipe open until the app frees the watch, since a closed one
+            // would make its event loop spin.
+            while !st.load(Ordering::SeqCst) {
+                thread::sleep(Duration::from_millis(100));
             }
             drop(watch);
         });
