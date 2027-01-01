@@ -52,9 +52,32 @@ pub fn read_config() -> Result<std::sync::Arc<String>, String> {
     Ok(text)
 }
 
+/// The refusal behind alsa-lib's "no such file" or "no such device". It looks a card up through the
+/// control node, and when it may not open that node it says the card is missing. So the node is
+/// opened here once more, the way alsa-lib just tried to.
+fn hidden_refusal(control: &str, errno: i32) -> Option<std::io::Error> {
+    use std::os::unix::fs::OpenOptionsExt;
+    if !matches!(errno, 2 | 6 | 19) {
+        return None;
+    }
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .custom_flags(nix::libc::O_NONBLOCK)
+        .open(control)
+        .err()
+        .filter(|e| e.kind() == std::io::ErrorKind::PermissionDenied)
+}
+
 /// Reads the wanted controls of one card.
 pub fn read_controls(card: u32) -> Result<Vec<ControlDump>, String> {
-    let h = HCtl::new(&format!("hw:{card}"), true).map_err(|e| e.to_string())?;
+    let h = HCtl::new(&format!("hw:{card}"), true).map_err(|e| {
+        let node = format!("/dev/snd/controlC{card}");
+        match hidden_refusal(&node, e.errno().abs()) {
+            Some(why) => format!("{node}: {why}"),
+            None => e.to_string(),
+        }
+    })?;
     h.load().map_err(|e| e.to_string())?;
     let mut out = Vec::new();
     for elem in h.elem_iter() {
@@ -249,9 +272,16 @@ fn read_pcm_with(
                     detail: Some("open returned EBUSY".into()),
                 }
             } else {
-                PcmResult::Error {
-                    errno: Some(errno),
-                    message: e.to_string(),
+                let node = format!("/dev/snd/controlC{card}");
+                match hidden_refusal(&node, errno) {
+                    Some(why) => PcmResult::Error {
+                        errno: why.raw_os_error(),
+                        message: format!("{node}: {why}"),
+                    },
+                    None => PcmResult::Error {
+                        errno: Some(errno),
+                        message: e.to_string(),
+                    },
                 }
             };
         }
@@ -389,6 +419,25 @@ pub fn dump_all(root: &SystemRoot) -> AlsaDump {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_missing_card_may_be_a_refused_one() {
+        use std::os::unix::fs::PermissionsExt;
+        let node = std::env::temp_dir().join(format!("audiocaps-control-{}", std::process::id()));
+        std::fs::write(&node, "").unwrap();
+        let path = node.to_str().unwrap();
+        let errno = |given| hidden_refusal(path, given).and_then(|e| e.raw_os_error());
+        assert_eq!(errno(2), None, "it opens, so the card really is missing");
+        std::fs::set_permissions(&node, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // Root may open it anyway.
+        if !nix::unistd::geteuid().is_root() {
+            assert_eq!(errno(2), Some(13));
+            assert_eq!(errno(19), Some(13));
+        }
+        assert_eq!(errno(5), None, "other errors stay as they are");
+        std::fs::remove_file(&node).unwrap();
+        assert_eq!(errno(2), None);
+    }
 
     /// A fixture with one card (`id` unique to this test, so the process-wide cache is not shared
     /// with other tests) and an HDMI PCM whose `info` and ELD text the test rewrites.

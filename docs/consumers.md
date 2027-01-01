@@ -290,3 +290,7 @@ depends on the permissions your package grants. See [packaging/](../packaging/) 
 Snap templates and what each permission unlocks. A layer the sandbox hides is reported as `unknown`
 with the reason `not_granted`, never as "unsupported". `environment.sandbox` lists every missing
 permission with its fix; a missing *required* one is also a finding (`SANDBOX_PERMISSION_MISSING`).
+
+`permission_denied` (1.3) is different: the user's account may not open the device, outside any sandbox. Don't send the
+user to the sandbox settings for it. The findings `DEVICE_NO_ACCESS` and `CEC_NO_ACCESS` name the group to join. Up to
+1.2 this was reported as `not_granted` too. Treat a reason your app doesn't know as plain "unknown".

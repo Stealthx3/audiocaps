@@ -13,7 +13,7 @@ use serde_json::{Value as J, json};
 use audiocaps_model::{
     AccessPath, Availability, BluetoothCodec, CapabilitySet, Codec, CodecFlag, Confidence,
     DeviceState, Endpoint, LayerDetail, LayerKind, PermissionGap, Provenance, RateSet,
-    SampleFormat, Sandbox, Snapshot, SoundServer, Source, Transport, Value,
+    SampleFormat, Sandbox, Snapshot, SoundServer, Source, Transport, UnknownReason, Value,
 };
 
 /// One fact.
@@ -342,6 +342,17 @@ fn server_views(e: &Endpoint) -> impl Iterator<Item = &audiocaps_model::ServerVi
         .flatten()
 }
 
+/// Whether a value is missing because this account may not open the device.
+fn closed<T>(v: &Option<Value<T>>) -> bool {
+    matches!(
+        v,
+        Some(Value::Unknown {
+            reason: UnknownReason::PermissionDenied,
+            ..
+        })
+    )
+}
+
 /// Facts about one endpoint. `previous` is the same endpoint in the previous snapshot, if any.
 pub fn endpoint(e: &Endpoint, previous: Option<&Endpoint>) -> Facts {
     let mut f = Facts::default();
@@ -414,7 +425,12 @@ pub fn endpoint(e: &Endpoint, previous: Option<&Endpoint>) -> Facts {
             Value::Known { .. } => {
                 f.set_value("e.sink.downstream_known", &sink.downstream, |_| json!(true));
             }
-            Value::Unknown { .. } => f.set("e.sink.downstream_known", json!(false)),
+            Value::Unknown { reason, .. } => {
+                f.set("e.sink.downstream_known", json!(false));
+                if *reason == UnknownReason::PermissionDenied {
+                    f.set("e.sink.cec_blocked", json!("permission_denied"));
+                }
+            }
         }
         if let Some(Value::Known {
             value: bus,
@@ -515,6 +531,19 @@ pub fn endpoint(e: &Endpoint, previous: Option<&Endpoint>) -> Facts {
                 f.set_value("e.usb.speed", sp, |s| json!(s));
             }
         }
+    }
+
+    // Device nodes this account may not open: the PCM itself, or the card's controls.
+    // The layer itself stays `partial` then (its `/proc` half is read), so the values tell.
+    let caps = layer(e, LayerKind::AlsaUserspace).map(|l| &l.caps);
+    let jack = layer(e, LayerKind::KernelDriver).and_then(|l| match &l.detail {
+        Some(LayerDetail::KernelDriver(d)) => d.jack.clone(),
+        _ => None,
+    });
+    if caps.is_some_and(|c| closed(&c.sample_formats) || closed(&c.rates) || closed(&c.channels))
+        || closed(&jack)
+    {
+        f.set("e.alsa.blocked", json!("permission_denied"));
     }
 
     // ALSA.

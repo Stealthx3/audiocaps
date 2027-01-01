@@ -20,6 +20,14 @@ Snapshot schema 1.10.0 (additive), C ABI 1.
   DisplayCaps, so a headset's audio and its buttons can be joined across the libraries. It's redacted like a serial
   number. Captures number it (`redacted-container-1`), and such a number never looks like a real unit's hash.
 
+### Changed
+
+- A plain permission error is no longer reported as a sandbox problem (refinement C-18). The new reason
+  `permission_denied` means the user's account may not open the device. `not_granted` stays for a sandbox: the file's
+  permissions allow it and it is refused all the same. The same split applies to D-Bus, and a missing system bus outside
+  a sandbox is now `service_not_running`.
+- New findings `DEVICE_NO_ACCESS` and `CEC_NO_ACCESS` name the group to join (`audio`, `video`).
+
 ### Fixed
 
 - A hint never shows a raw `{placeholder}`: a fact the snapshot lacks reads as "unknown" (refinement C-19).

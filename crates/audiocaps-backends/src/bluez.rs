@@ -212,11 +212,10 @@ pub fn read_live() -> Result<BluezDump, (UnknownReason, String)> {
 
 #[cfg(target_os = "linux")]
 async fn read_live_async() -> Result<BluezDump, (UnknownReason, String)> {
+    use crate::access::{bus_reason, no_bus};
     let conn = zbus::Connection::system().await.map_err(|e| {
-        (
-            UnknownReason::NotGranted,
-            format!("no access to the system bus: {e}"),
-        )
+        let why = format!("no access to the system bus: {e}");
+        (no_bus(&why), why)
     })?;
     let dbus = zbus::fdo::DBusProxy::new(&conn)
         .await
@@ -231,7 +230,10 @@ async fn read_live_async() -> Result<BluezDump, (UnknownReason, String)> {
                 "org.bluez is not running; not activating it".into(),
             ));
         }
-        Err(e) => return Err((UnknownReason::NotGranted, e.to_string())),
+        Err(e) => {
+            let why = e.to_string();
+            return Err((bus_reason(&why, UnknownReason::ReadError), why));
+        }
     }
     // Setters record errors; `build` reports the first one.
     let om = zbus::fdo::ObjectManagerProxy::builder(&conn)
@@ -242,12 +244,7 @@ async fn read_live_async() -> Result<BluezDump, (UnknownReason, String)> {
         .map_err(|e| (UnknownReason::ReadError, e.to_string()))?;
     let objs = om.get_managed_objects().await.map_err(|e| {
         let s = e.to_string();
-        let reason = if s.contains("AccessDenied") {
-            UnknownReason::NotGranted
-        } else {
-            UnknownReason::ReadError
-        };
-        (reason, s)
+        (bus_reason(&s, UnknownReason::ReadError), s)
     })?;
     let mut root = Map::new();
     for (path, ifs) in objs {

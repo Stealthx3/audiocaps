@@ -15,6 +15,7 @@ use audiocaps_parse::alsa_conf::{self, CardRef, Stream};
 use audiocaps_parse::hda::{DefaultDevice, HdaCodec, Node, PortConnectivity};
 use audiocaps_parse::procfs::{CardEntry, StreamDirection, UsbStream};
 
+use crate::access::{READ, READ_WRITE, refused};
 use crate::alsa::dump::{ControlDump, HwRanges, NotOpened, PcmResult, StreamDir};
 mod server;
 pub(crate) mod sink;
@@ -227,7 +228,7 @@ impl Ctx<'_> {
     fn system_availability(&self, root: &SystemRoot, layer: LayerKind) -> Availability {
         let readable = |p: &str| match root.read_dir(p) {
             Ok(_) => Availability::Read,
-            Err(e) => io_unknown(&e, p),
+            Err(e) => io_unknown(root, &e, p),
         };
         match layer {
             LayerKind::HostHardware => readable("/sys/class/sound"),
@@ -235,7 +236,7 @@ impl Ctx<'_> {
             LayerKind::AlsaUserspace => match root.read(PROC_PCM) {
                 Ok(_) if self.res.alsa.is_some() || self.res.alsa_live => Availability::Read,
                 Ok(_) => Availability::Partial,
-                Err(e) => io_unknown(&e, PROC_PCM),
+                Err(e) => io_unknown(root, &e, PROC_PCM),
             },
             LayerKind::Environment => Availability::Partial,
             LayerKind::SinkChain => {
@@ -665,7 +666,7 @@ impl Ctx<'_> {
         match dump.card(card) {
             Some(c) => match (&c.controls, &c.controls_error) {
                 (Some(v), _) => Ok(v),
-                (None, Some(e)) => Err((control_reason(e), Some(e.clone()))),
+                (None, Some(e)) => Err((control_reason(self.root, card, e), Some(e.clone()))),
                 (None, None) => Err((UnknownReason::NotExposed, None)),
             },
             None if self.res.alsa_timed_out => {
@@ -778,7 +779,12 @@ impl Ctx<'_> {
                 )
             }
             (Some(PcmResult::Error { errno, message }), true) => {
-                let reason = errno_reason(*errno);
+                let dir = match stream {
+                    StreamDir::Playback => 'p',
+                    StreamDir::Capture => 'c',
+                };
+                let node = format!("/dev/snd/pcmC{card}D{device}{dir}");
+                let reason = errno_reason(self.root, &node, *errno);
                 (
                     self.unknown_caps(reason, message),
                     unknown_layer(reason, message.clone()),
@@ -1219,10 +1225,10 @@ fn plain(layer: LayerKind, availability: Availability) -> LayerCapabilities {
     }
 }
 
-fn io_unknown(e: &std::io::Error, path: &str) -> Availability {
+fn io_unknown(root: &SystemRoot, e: &std::io::Error, path: &str) -> Availability {
     let reason = match e.kind() {
         std::io::ErrorKind::NotFound => UnknownReason::NotExposed,
-        std::io::ErrorKind::PermissionDenied => UnknownReason::NotGranted,
+        std::io::ErrorKind::PermissionDenied => refused(root, path, READ),
         _ => UnknownReason::ReadError,
     };
     Availability::Unknown {
@@ -1231,19 +1237,19 @@ fn io_unknown(e: &std::io::Error, path: &str) -> Availability {
     }
 }
 
-fn errno_reason(errno: Option<i32>) -> UnknownReason {
+fn errno_reason(root: &SystemRoot, node: &str, errno: Option<i32>) -> UnknownReason {
     match errno {
-        Some(1 | 13) => UnknownReason::NotGranted,
+        Some(1 | 13) => refused(root, node, READ_WRITE),
         Some(2 | 6 | 19) => UnknownReason::NotExposed,
         Some(16) => UnknownReason::Busy,
         _ => UnknownReason::ReadError,
     }
 }
 
-fn control_reason(message: &str) -> UnknownReason {
+fn control_reason(root: &SystemRoot, card: u32, message: &str) -> UnknownReason {
     let m = message.to_ascii_lowercase();
     if m.contains("permission") || m.contains("eacces") || m.contains("eperm") {
-        UnknownReason::NotGranted
+        refused(root, &format!("/dev/snd/controlC{card}"), READ_WRITE)
     } else if m.contains("no such") || m.contains("enoent") {
         UnknownReason::NotExposed
     } else {

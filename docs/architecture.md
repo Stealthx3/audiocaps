@@ -56,7 +56,7 @@ the CLI or the FFI crate.
 - **`Value<T>`** — `known { value, confidence: measured|inferred, provenance }` or
   `unknown { reason, detail }`. Reasons: `not_granted`, `busy`, `library_missing`,
   `service_not_running`, `not_exposed`, `timeout`, `parse_error`, `read_error`, `not_implemented`,
-  `not_requested`. Nothing is ever reported as "unsupported" because it couldn't be read.
+  `not_requested`, `managed_by_server`, `permission_denied`. Nothing is ever reported as "unsupported" because it couldn't be read.
 - **`Endpoint`** — id (`alsa:card1/pcm3p`), class, direction, transport, name, correlation keys
   (ALSA card/PCM, PipeWire node, Pulse device, DRM connector, BlueZ device), optional `SinkRecord`,
   per-layer capabilities, effective sets per access path, path reports.
@@ -214,6 +214,10 @@ Off by default; each runs only when `ProbeOptions` asks, and does only what it a
   `XDG_RUNTIME_DIR` and connected to by explicit path. A connection the snap's AppArmor profile
   refuses becomes `not_granted`, with the plug (`pipewire`, `audio-playback`) moved to the
   missing list.
+- A refused file is `not_granted` only when its permissions (mode bits and ACL) would allow the access,
+  so a sandbox refused it. Otherwise it is `permission_denied`: the account isn't in the right group
+  (`access.rs`). A capture doesn't hold the permissions; there, a refusal is the sandbox's when the
+  capture was made in one. On D-Bus, a refusal is the sandbox's only inside a sandbox.
 - `docs/consumers.md` (C, C++, Python, .NET, mpv) and `examples/` (checked by
   `scripts/gate-examples.sh`). `packaging/` holds the Flatpak and Snap templates and the sandbox
   gate results (`scripts/gate-sandbox.sh`).
