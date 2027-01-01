@@ -14,6 +14,8 @@ pub mod active;
 #[cfg(not(target_os = "linux"))]
 #[path = "active_other.rs"]
 pub mod active;
+#[cfg(target_os = "linux")]
+mod config;
 pub mod dump;
 #[cfg(target_os = "linux")]
 pub mod live;
