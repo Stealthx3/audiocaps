@@ -11,7 +11,7 @@ within v1).
 ## [1.2.0]
 
 AudioCaps for Windows (WS3). C ABI 1, snapshot schema 1.9.0 (additive). On Linux it has every fix of 1.1.4
-(below) and the memory fix of 1.1.6; besides, only what `audiocaps capture` writes differs.
+(below) and the fixes of 1.1.6 and 1.1.7; besides, only what `audiocaps capture` writes differs.
 
 ### Added
 
