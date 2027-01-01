@@ -33,11 +33,7 @@ pub(crate) fn refused(root: &SystemRoot, path: &str, want: u16) -> UnknownReason
 /// Why a D-Bus call failed: a refusal by the bus (or by the sandbox in front of it), or `other`.
 #[cfg(target_os = "linux")]
 pub(crate) fn bus_reason(message: &str, other: UnknownReason) -> UnknownReason {
-    bus_reason_in(
-        crate::servers::sandboxed(&SystemRoot::Live),
-        message,
-        other,
-    )
+    bus_reason_in(crate::servers::sandboxed(&SystemRoot::Live), message, other)
 }
 
 /// Why the system bus can't be reached: hidden by a sandbox, or not running.

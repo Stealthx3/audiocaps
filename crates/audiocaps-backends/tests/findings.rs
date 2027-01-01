@@ -252,7 +252,11 @@ fn a_closed_device_is_the_account_outside_a_sandbox() {
         assert!(!reasons.is_empty());
         assert!(reasons.iter().all(|r| *r == Some(want)), "{reasons:?}");
         let n = codes(&s).get("DEVICE_NO_ACCESS").copied();
-        assert_eq!(n, (!snap).then_some(1), "one finding, and only for the account");
+        assert_eq!(
+            n,
+            (!snap).then_some(1),
+            "one finding, and only for the account"
+        );
     }
 }
 
