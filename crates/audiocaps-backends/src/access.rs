@@ -113,7 +113,9 @@ fn parse_acl(b: &[u8]) -> Option<Vec<(u16, u16, u32)>> {
         return None;
     }
     Some(
-        rest.chunks_exact(8)
+        rest.as_chunks::<8>()
+            .0
+            .iter()
             .map(|e| {
                 (
                     u16::from_le_bytes([e[0], e[1]]),
