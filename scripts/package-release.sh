@@ -48,5 +48,7 @@ if [ -f target/examples-gate/htpc.c.txt ]; then
     && echo "C example vs in-tree build: identical" || { echo "C example FAIL: output differs"; fail=1; }
 fi
 lic="$(find "$R" -type f | wc -l)"
+# The archive's checksum changes with the files' times; these two show whether two builds are the same.
+(cd "$R" && sha256sum bin/audiocaps lib/libaudiocaps.so.1)
 echo "files: $lic; size: $(du -h "target/dist/$name.tar.gz" | cut -f1); $(cat "target/dist/$name.tar.gz.sha256")"
 [ "$fail" = 0 ] && echo "package: PASS" || { echo "package: FAIL"; exit 1; }
