@@ -342,6 +342,17 @@ fn server_views(e: &Endpoint) -> impl Iterator<Item = &audiocaps_model::ServerVi
         .flatten()
 }
 
+/// Whether a value is missing because this account may not open the device.
+fn closed<T>(v: &Option<Value<T>>) -> bool {
+    matches!(
+        v,
+        Some(Value::Unknown {
+            reason: UnknownReason::PermissionDenied,
+            ..
+        })
+    )
+}
+
 /// Facts about one endpoint. `previous` is the same endpoint in the previous snapshot, if any.
 pub fn endpoint(e: &Endpoint, previous: Option<&Endpoint>) -> Facts {
     let mut f = Facts::default();
@@ -523,24 +534,15 @@ pub fn endpoint(e: &Endpoint, previous: Option<&Endpoint>) -> Facts {
     }
 
     // Device nodes this account may not open: the PCM itself, or the card's controls.
-    let pcm = layer(e, LayerKind::AlsaUserspace).map(|l| &l.availability);
+    // The layer itself stays `partial` then (its `/proc` half is read), so the values tell.
+    let caps = layer(e, LayerKind::AlsaUserspace).map(|l| &l.caps);
     let jack = layer(e, LayerKind::KernelDriver).and_then(|l| match &l.detail {
-        Some(LayerDetail::KernelDriver(d)) => d.jack.as_ref(),
+        Some(LayerDetail::KernelDriver(d)) => d.jack.clone(),
         _ => None,
     });
-    if matches!(
-        pcm,
-        Some(Availability::Unknown {
-            reason: UnknownReason::PermissionDenied,
-            ..
-        })
-    ) || matches!(
-        jack,
-        Some(Value::Unknown {
-            reason: UnknownReason::PermissionDenied,
-            ..
-        })
-    ) {
+    if caps.is_some_and(|c| closed(&c.sample_formats) || closed(&c.rates) || closed(&c.channels))
+        || closed(&jack)
+    {
         f.set("e.alsa.blocked", json!("permission_denied"));
     }
 

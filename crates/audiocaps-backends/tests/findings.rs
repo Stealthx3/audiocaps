@@ -205,7 +205,7 @@ fn scope_without_findings_computes_none() {
 #[cfg(unix)]
 #[test]
 fn a_closed_device_is_the_account_outside_a_sandbox() {
-    use audiocaps_model::{Availability, LayerKind, UnknownReason};
+    use audiocaps_model::{LayerKind, UnknownReason, Value};
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/lab-alsa-only");
     let read = |f: &str| -> serde_json::Value {
         serde_json::from_str(&std::fs::read_to_string(src.join(f)).unwrap()).unwrap()
@@ -246,8 +246,8 @@ fn a_closed_device_is_the_account_outside_a_sandbox() {
             .filter(|e| e.id.0.contains("/pcm"))
             .flat_map(|e| &e.layers)
             .filter(|l| l.layer == LayerKind::AlsaUserspace)
-            .map(|l| match &l.availability {
-                Availability::Unknown { reason, .. } => Some(*reason),
+            .map(|l| match &l.caps.sample_formats {
+                Some(Value::Unknown { reason, .. }) => Some(*reason),
                 _ => None,
             })
             .collect();
