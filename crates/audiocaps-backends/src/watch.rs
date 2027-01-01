@@ -462,7 +462,9 @@ impl Feed for LiveFeed {
         {
             // The probe had this session in hand, so its state is unknown: connect again.
             let old = s.pulse.take();
-            let _ = guarded(|| drop(old));
+            let _ = guarded(move || {
+                let _closed = old;
+            });
         }
         result
     }
