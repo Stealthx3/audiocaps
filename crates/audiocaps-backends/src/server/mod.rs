@@ -13,6 +13,7 @@
 
 pub mod pactl;
 pub mod presence;
+mod pulse_context;
 pub mod pulse_live;
 pub mod pw_live;
 pub mod pwdump;

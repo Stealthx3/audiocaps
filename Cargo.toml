@@ -37,7 +37,7 @@ zbus = "6.12"
 # 6.9 turned it on for the whole build; 6.10 and later use zruntime 0.3 and don't, so it's declared here.
 zruntime = { version = "0.2", features = ["helper"] }
 cec_linux = "0.2"
-nix = { version = "0.31", default-features = false, features = ["inotify", "poll", "resource"] }
+nix = { version = "0.31", default-features = false, features = ["inotify", "poll", "resource", "signal"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
