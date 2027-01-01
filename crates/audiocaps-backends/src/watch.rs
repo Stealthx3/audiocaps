@@ -140,7 +140,18 @@ impl DevWatch {
     }
 
     fn fired(&mut self) -> bool {
-        let events = self.inotify.read_events().is_ok_and(|ev| !ev.is_empty());
+        let mut events = false;
+        for e in self.inotify.read_events().unwrap_or_default() {
+            if !e.mask.contains(AddWatchFlags::IN_IGNORED) {
+                events = true;
+            } else if self.wd == Some(e.wd) {
+                // The kernel dropped the watch with its folder; look at once. (For a watch removed
+                // here, this only confirms it.)
+                self.wd = None;
+                self.seen = None;
+                self.next_look = Instant::now();
+            }
+        }
         let changed = Instant::now() >= self.next_look && self.look();
         events || changed
     }
