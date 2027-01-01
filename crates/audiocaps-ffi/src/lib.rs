@@ -33,7 +33,7 @@ mod notify;
 use audiocaps_backends::{ProbeOptions, Runtime, SystemRoot};
 use audiocaps_model::{
     AccessPath, ActiveProbeRequest, AppRequest, Direction, EndpointClass, EndpointId, FieldGroup,
-    LayerKind, ProbeScope, RedactionPolicy, Selection, Snapshot,
+    LayerKind, ProbeScope, RedactionMode, RedactionPolicy, Selection, Snapshot,
 };
 use serde::Deserialize;
 
@@ -45,6 +45,9 @@ pub const AC_WATCH_THREAD: u32 = 1;
 /// Watch mode: the callback runs from [`ac_watch_dispatch`] on the caller's thread; poll the fd
 /// from [`ac_watch_fd`] for readability.
 pub const AC_WATCH_DISPATCH: u32 = 0;
+
+/// The `format` of the report [`ac_snapshot_report_json`] returns.
+const REPORT_FORMAT: &str = "audiocaps-report-v1";
 
 /// Dispatch mode keeps at most this many undelivered updates.
 const MAX_PENDING: usize = 32;
@@ -482,6 +485,95 @@ pub unsafe extern "C" fn ac_snapshot_findings_json(snap: *const AcSnapshot) -> *
     }
 }
 
+/// A redacted report for an icereport bug report, as JSON (owned): `{"format":
+/// "audiocaps-report-v1", "library_version", "schema_version", "generation", "redaction",
+/// "summary": {"endpoints": [...], "findings": [...]}, "snapshot": {...}, "truncated": false}`, the
+/// envelope InputCaps and DisplayCaps use. Redaction is always applied: anything the snapshot kept
+/// in the clear gets the default policy. When `max_bytes` isn't 0 and the report is larger, the full
+/// snapshot is left out (`"snapshot": null, "truncated": true`); the summary stays. NULL when even
+/// the summary doesn't fit. Added in 1.3.
+///
+/// # Safety
+/// `snap` must be a valid snapshot.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ac_snapshot_report_json(
+    snap: *const AcSnapshot,
+    max_bytes: usize,
+) -> *mut c_char {
+    // SAFETY: caller passes a valid snapshot or NULL.
+    let Some(s) = (unsafe { snap.as_ref() }) else {
+        set_error("snapshot is NULL");
+        return std::ptr::null_mut();
+    };
+    match report(&s.snap, max_bytes) {
+        Ok(r) => owned(r),
+        Err(e) => {
+            set_error(e);
+            std::ptr::null_mut()
+        }
+    }
+}
+
+/// The redaction a report uses: anything the snapshot kept in the clear gets the default mode.
+fn report_policy(had: &RedactionPolicy) -> RedactionPolicy {
+    let d = RedactionPolicy::default();
+    let pick = |had: RedactionMode, d: RedactionMode| {
+        if had == RedactionMode::Keep { d } else { had }
+    };
+    RedactionPolicy {
+        serials: pick(had.serials, d.serials),
+        bluetooth_addresses: pick(had.bluetooth_addresses, d.bluetooth_addresses),
+        device_names: pick(had.device_names, d.device_names),
+    }
+}
+
+fn report(snap: &Snapshot, max_bytes: usize) -> Result<String, String> {
+    let mut s = snap.clone();
+    // Redaction only touches values still in the clear, so a redacted snapshot is unchanged.
+    let policy = report_policy(&s.redaction);
+    s.redact(&policy);
+    let endpoints: Vec<_> = s
+        .endpoints
+        .iter()
+        .map(|e| {
+            serde_json::json!({
+                "id": e.id,
+                "class": e.class,
+                "direction": e.direction,
+                "transport": e.transport,
+                "name": e.name,
+                "sink_model": e.sink.as_ref().map(|k| &k.identity.model_name),
+            })
+        })
+        .collect();
+    let mut out = serde_json::json!({
+        "format": REPORT_FORMAT,
+        "library_version": env!("CARGO_PKG_VERSION"),
+        "schema_version": audiocaps_model::SCHEMA_VERSION,
+        "generation": s.generation,
+        "redaction": policy,
+        "summary": {"endpoints": endpoints, "findings": s.findings},
+        "snapshot": serde_json::Value::Null,
+        "truncated": false,
+    });
+    out["snapshot"] = serde_json::to_value(&s).map_err(|e| e.to_string())?;
+    let text = serde_json::to_string(&out).map_err(|e| e.to_string())?;
+    if max_bytes == 0 || text.len() <= max_bytes {
+        return Ok(text);
+    }
+    out["snapshot"] = serde_json::Value::Null;
+    out["truncated"] = serde_json::Value::Bool(true);
+    let text = serde_json::to_string(&out).map_err(|e| e.to_string())?;
+    if text.len() <= max_bytes {
+        Ok(text)
+    } else {
+        Err(format!(
+            "the report summary alone is {} bytes, over max_bytes {max_bytes}",
+            text.len()
+        ))
+    }
+}
+
 /// Can `endpoint_id` play `format_json` via `access_path` (`"alsa_direct"`, `"pulse_audio"`,
 /// `"pipe_wire"`, `"jack"`)? `format_json` is `{"codec": "lpcm", "channels": 8, "rate_hz": 48000,
 /// "bits": 24}` (all optional; codec defaults to LPCM). Returns [`AC_YES`], [`AC_NO`],
@@ -725,6 +817,53 @@ pub unsafe extern "C" fn ac_watch_free(w: *mut AcWatch) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_report_is_always_redacted_and_keeps_its_summary_when_cut() {
+        let dir = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/synthetic-bt-ldac-gap"
+        );
+        let dir = CString::new(dir).unwrap();
+        let clear = CString::new(r#"{"redact":false}"#).unwrap();
+        // SAFETY: valid arguments; everything is freed below.
+        unsafe {
+            let text = |p: *mut c_char| {
+                assert!(!p.is_null(), "{:?}", CStr::from_ptr(ac_last_error()));
+                let s = CStr::from_ptr(p).to_str().unwrap().to_string();
+                ac_string_free(p);
+                s
+            };
+            let ctx = ac_context_new_fixture(dir.as_ptr());
+            let snap = ac_probe(ctx, std::ptr::null(), clear.as_ptr());
+            let plain = text(ac_snapshot_json(snap));
+            assert!(
+                plain.contains("\"clear\":"),
+                "the fixture has a clear value"
+            );
+            let whole = text(ac_snapshot_report_json(snap, 0));
+            assert!(!whole.contains("\"clear\":"), "{whole}");
+            let v: serde_json::Value = serde_json::from_str(&whole).unwrap();
+            assert_eq!(v["format"], "audiocaps-report-v1");
+            assert_eq!(v["library_version"], env!("CARGO_PKG_VERSION"));
+            assert_eq!(v["snapshot"]["library_version"], env!("CARGO_PKG_VERSION"));
+            assert_eq!(v["schema_version"], audiocaps_model::SCHEMA_VERSION);
+            assert_eq!(v["redaction"], v["snapshot"]["redaction"]);
+            assert_eq!(v["truncated"], false);
+            let n = v["snapshot"]["endpoints"].as_array().unwrap().len();
+            assert_eq!(v["summary"]["endpoints"].as_array().unwrap().len(), n);
+            let cut = text(ac_snapshot_report_json(snap, whole.len() - 1));
+            let v: serde_json::Value = serde_json::from_str(&cut).unwrap();
+            assert!(v["snapshot"].is_null() && v["truncated"] == true);
+            assert_eq!(v["summary"]["endpoints"].as_array().unwrap().len(), n);
+            assert!(ac_snapshot_report_json(snap, 16).is_null());
+            let why = CStr::from_ptr(ac_last_error()).to_str().unwrap();
+            assert!(why.contains("max_bytes 16"), "{why}");
+            assert!(ac_snapshot_report_json(std::ptr::null(), 0).is_null());
+            ac_snapshot_free(snap);
+            ac_context_free(ctx);
+        }
+    }
 
     #[cfg(windows)]
     #[test]

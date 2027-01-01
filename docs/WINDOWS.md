@@ -26,7 +26,10 @@ Linux behaviour does not change.
   Windows, so a Linux consumer of 1.x sees exactly what it saw before.
   - `AccessPath`: `wasapi_shared` (through the audio engine) and `wasapi_exclusive` (straight to the driver).
   - `CorrelationId`: `mm_device` (the MMDevice endpoint ID) and `pnp_device` (the PnP instance ID of the
-    adapter or the monitor).
+    adapter or the monitor). Schema 1.10.0 (1.3) adds `pnp_container`: the Plug and Play container of the
+    endpoint, its adapter or its monitor, in the form InputCaps and DisplayCaps use (lower case, no braces, a
+    sensitive value). Parts of one USB or Bluetooth unit share it. The computer's own container is never a key.
+    Whether a monitor and its HDMI audio endpoint share one isn't confirmed on real hardware yet.
   - `SoundServer`: `windows_audio` (the Windows audio engine, `audiosrv`/`audiodg`).
   - `Sandbox`: `app_container` (MSIX/UWP packaged apps).
   - `OsInfo` on Windows: `id` = `windows`, `version_id` = the build (e.g. `26200`); `DistroFamily` gains

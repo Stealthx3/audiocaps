@@ -218,6 +218,13 @@ fn an_hdmi_sink_is_read_from_the_monitor_edid_named_by_the_jack() {
         .collect::<Vec<_>>();
     assert_eq!(join.len(), 2, "adapter and monitor");
     assert!(join.iter().all(|k| k.confidence == Confidence::Measured));
+    // The endpoint and the TV's monitor share one container: one key. The adapter's is the computer's.
+    let unit = tv
+        .correlation
+        .iter()
+        .filter(|k| matches!(k.id, CorrelationId::PnpContainer { .. }))
+        .count();
+    assert_eq!(unit, 1);
     let layer = tv
         .layers
         .iter()

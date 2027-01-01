@@ -42,7 +42,8 @@
         "enumerator": "HDAUDIO",
         "driver_provider": "NVIDIA Corporation",
         "driver_version": "1.4.0.1000",
-        "driver_inf": "oem0.inf"
+        "driver_inf": "oem0.inf",
+        "container_id": "00000000-0000-0000-ffff-ffffffffffff"
       },
       "jacks": [
         {
@@ -15504,7 +15505,8 @@
             "kind": "unsupported"
           }
         }
-      ]
+      ],
+      "container_id": "redacted-container-1"
     },
     {
       "id": "{0.0.0.00000000}.{00000000-0000-4000-8000-000000000012}",
@@ -15521,7 +15523,8 @@
         "enumerator": "HDAUDIO",
         "driver_provider": "NVIDIA Corporation",
         "driver_version": "1.4.0.1000",
-        "driver_inf": "oem0.inf"
+        "driver_inf": "oem0.inf",
+        "container_id": "00000000-0000-0000-ffff-ffffffffffff"
       },
       "jacks": [
         {
@@ -15533,7 +15536,8 @@
           "port_connection": 0,
           "is_connected": false
         }
-      ]
+      ],
+      "container_id": "00000000-0000-0000-ffff-ffffffffffff"
     }
   ],
   "defaults": [
@@ -15556,7 +15560,8 @@
   "monitors": [
     {
       "instance_id": "DISPLAY\\HEC0000\\5&00000000&0&UID0",
-      "edid_hex": "00ffffffffffff0020a330a0000000001b220103807944780ab2c1aa4f46a4250b505421080081c0814081800101010101010101010108e80030f2705a80b0588a0047684200001e565e00a0a0a029503020350047684200001e000000fc00484953454e53450a2020202020000000fd00184b0f883c000a20202020202001c20203737059615e5f605d6a6b02040510131f2021221112140365666263642f5706001507503d1ec05f7e010f7f07e200f9e305ff016e030c00200078442c0080010203046ad85dc40178800f023000eb0146d0004d1e42984c679fe3060d01e40f690030e5018b849001681a00000101303c00000000000000000000000000aa"
+      "edid_hex": "00ffffffffffff0020a330a0000000001b220103807944780ab2c1aa4f46a4250b505421080081c0814081800101010101010101010108e80030f2705a80b0588a0047684200001e565e00a0a0a029503020350047684200001e000000fc00484953454e53450a2020202020000000fd00184b0f883c000a20202020202001c20203737059615e5f605d6a6b02040510131f2021221112140365666263642f5706001507503d1ec05f7e010f7f07e200f9e305ff016e030c00200078442c0080010203046ad85dc40178800f023000eb0146d0004d1e42984c679fe3060d01e40f690030e5018b849001681a00000101303c00000000000000000000000000aa",
+      "container_id": "redacted-container-1"
     }
   ]
 }

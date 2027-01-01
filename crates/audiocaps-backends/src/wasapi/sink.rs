@@ -26,7 +26,7 @@ use crate::assemble::sink::{edid_serial, speakers};
 pub(crate) struct SinkView {
     pub record: Option<SinkRecord>,
     pub layer: LayerCapabilities,
-    pub correlation: Option<CorrelationKey>,
+    pub correlation: Vec<CorrelationKey>,
     pub presence: Option<SinkPresence>,
 }
 
@@ -52,7 +52,7 @@ fn fail(reason: UnknownReason, detail: &str, presence: Option<SinkPresence>) -> 
             caps: CapabilitySet::default(),
             detail: None,
         },
-        correlation: None,
+        correlation: vec![],
         presence,
     }
 }
@@ -301,12 +301,18 @@ pub(crate) fn view(
             caps,
             detail: None,
         },
-        correlation: Some(CorrelationKey {
+        // The monitor, with the confidence of its join to this endpoint.
+        correlation: std::iter::once(CorrelationKey {
             id: CorrelationId::PnpDevice {
                 instance_id: Sensitive::new(SensitiveKind::Serial, monitor.instance_id.clone()),
             },
             confidence,
-        }),
+        })
+        .chain(super::assemble::container_key(
+            monitor.container_id.as_deref(),
+            confidence,
+        ))
+        .collect(),
         presence,
     }
 }
@@ -414,7 +420,7 @@ fn identity_only(
             caps: CapabilitySet::default(),
             detail: None,
         },
-        correlation: None,
+        correlation: vec![],
         presence,
     }
 }

@@ -423,6 +423,7 @@ fn timed_out(scope: &ProbeScope, generation: u64, why: &str) -> Snapshot {
         .collect();
     Snapshot {
         schema_version: SCHEMA_VERSION.to_string(),
+        library_version: Some(env!("CARGO_PKG_VERSION").to_string()),
         generation,
         taken_at_ms: 0,
         source: audiocaps_model::SnapshotSource::Live,

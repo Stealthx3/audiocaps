@@ -15,8 +15,9 @@ use audiocaps_model::{
     Availability, CapabilitySet, ChannelMap, Codec, CodecCapability, CodecFlag, Confidence,
     CorrelationId, CorrelationKey, Direction, Endpoint, EndpointClass, EndpointId, EndpointName,
     EnvironmentInfo, FieldGroup, LayerCapabilities, LayerKind, OsInfo, ProbeScope, Provenance,
-    Range, RateSet, SampleFormat, Sandbox, Sensitive, SensitiveKind, ServerInfo, ServerPresence,
-    ServerState, SoundServer, Source, Speaker, SystemLayer, Transport, UnknownReason, Value,
+    Range, RateSet, SampleFormat, Sandbox, Sensitive, SensitiveKind, SensitiveValue, ServerInfo,
+    ServerPresence, ServerState, SoundServer, Source, Speaker, SystemLayer, Transport,
+    UnknownReason, Value,
 };
 
 use super::dump::{
@@ -228,6 +229,13 @@ fn endpoint(
                 confidence: Confidence::Measured,
             });
         }
+        // The endpoint's own container; a USB or Bluetooth device's also through the adapter.
+        for c in [
+            e.container_id.as_deref(),
+            e.adapter.as_ref().and_then(|a| a.container_id.as_deref()),
+        ] {
+            push_new(&mut correlation, container_key(c, Confidence::Measured));
+        }
     }
     let name = identity
         .then(|| e.friendly_name.clone())
@@ -253,8 +261,10 @@ fn endpoint(
             sink_record = v.record.take();
             sink_presence = v.presence.take();
         }
-        if identity && let Some(c) = v.correlation.take() {
-            correlation.push(c);
+        if identity {
+            for c in v.correlation.drain(..) {
+                push_new(&mut correlation, Some(c));
+            }
         }
     }
     let mut layers = vec![];
@@ -687,5 +697,77 @@ fn environment(dump: &WasapiDump, live: bool, now: u64) -> EnvironmentInfo {
             },
         }],
         realtime: None,
+    }
+}
+
+/// The correlation key of a Plug and Play container, or none for the computer's own. A placeholder a
+/// capture wrote stays as it is: hashed, it would look like a real unit's hash.
+pub(crate) fn container_key(id: Option<&str>, confidence: Confidence) -> Option<CorrelationKey> {
+    let id = super::dump::unit_container(id)?;
+    let id = if id.starts_with(super::redact::CONTAINER_PLACEHOLDER) {
+        Sensitive {
+            kind: SensitiveKind::Serial,
+            value: SensitiveValue::Redacted(id.to_string()),
+        }
+    } else {
+        Sensitive::new(SensitiveKind::Serial, id)
+    };
+    Some(CorrelationKey {
+        id: CorrelationId::PnpContainer { id },
+        confidence,
+    })
+}
+
+/// Adds `key` unless its id is there already.
+fn push_new(keys: &mut Vec<CorrelationKey>, key: Option<CorrelationKey>) {
+    if let Some(k) = key
+        && !keys.iter().any(|x| x.id == k.id)
+    {
+        keys.push(k);
+    }
+}
+
+#[cfg(test)]
+mod container_tests {
+    use super::*;
+    use audiocaps_model::RedactionPolicy;
+    use audiocaps_model::redact::Redact;
+
+    const GUID: &str = "6f5c3a2e-1b4d-4c8e-9a7f-2d3e4f5a6b7c";
+
+    #[test]
+    fn a_container_is_a_sensitive_key_and_the_computers_own_is_none() {
+        let key = |id| container_key(Some(id), Confidence::Measured);
+        assert!(key(super::super::dump::NULL_CONTAINER).is_none());
+        assert!(key("00000000-0000-0000-0000-000000000000").is_none());
+        let mut k = key(GUID).unwrap();
+        assert_eq!(
+            serde_json::to_value(&k.id).unwrap(),
+            serde_json::json!({"kind": "pnp_container", "id": {"kind": "serial", "clear": GUID}})
+        );
+        k.redact(&RedactionPolicy::default());
+        let json = serde_json::to_string(&k).unwrap();
+        assert!(
+            json.contains("\"redacted\":\"sha256:") && !json.contains(GUID),
+            "{json}"
+        );
+        // A capture's number is no unit's hash, so it can't join two captures.
+        let mut k = key("redacted-container-1").unwrap();
+        k.redact(&RedactionPolicy::default());
+        let json = serde_json::to_string(&k).unwrap();
+        assert!(
+            json.contains("\"redacted\":\"redacted-container-1\""),
+            "{json}"
+        );
+    }
+
+    #[test]
+    fn one_container_is_one_key() {
+        let mut keys = vec![];
+        push_new(&mut keys, container_key(Some(GUID), Confidence::Measured));
+        push_new(&mut keys, container_key(Some(GUID), Confidence::Inferred));
+        push_new(&mut keys, None);
+        assert_eq!(keys.len(), 1);
+        assert_eq!(keys[0].confidence, Confidence::Measured);
     }
 }

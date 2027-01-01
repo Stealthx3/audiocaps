@@ -191,6 +191,14 @@ pub enum CorrelationId {
         /// (e.g. `HDAUDIO\FUNC_01&VEN_10EC&DEV_0897\…`).
         instance_id: Sensitive,
     },
+    /// The Plug and Play container that groups one physical unit's devices on Windows
+    /// (`DEVPKEY_Device_ContainerId`, lower case without braces; the null container is never a
+    /// key). The form the caps libraries share. Sensitive with the serial kind: the id is often
+    /// derived from the unit's serial number, so it identifies one unit (schema 1.10.0).
+    PnpContainer {
+        /// The container's GUID (sensitive).
+        id: Sensitive,
+    },
 }
 
 /// What the sink at the far end of an HDMI/DP link (or a USB/Bluetooth device) says it is and can do.
@@ -339,6 +347,7 @@ impl Redact for CorrelationKey {
         match &mut self.id {
             CorrelationId::BluezDevice { address } => address.redact(policy),
             CorrelationId::PnpDevice { instance_id } => instance_id.redact(policy),
+            CorrelationId::PnpContainer { id } => id.redact(policy),
             _ => {}
         }
     }

@@ -33,6 +33,8 @@ lib.ac_snapshot_json.restype = C.c_void_p
 lib.ac_snapshot_json.argtypes = [C.c_void_p]
 lib.ac_snapshot_findings_json.restype = C.c_void_p
 lib.ac_snapshot_findings_json.argtypes = [C.c_void_p]
+lib.ac_snapshot_report_json.restype = C.c_void_p
+lib.ac_snapshot_report_json.argtypes = [C.c_void_p, C.c_size_t]
 lib.ac_string_free.argtypes = [C.c_void_p]
 lib.ac_can_play.restype = C.c_int
 lib.ac_can_play.argtypes = [C.c_void_p, C.c_char_p, C.c_char_p, C.c_char_p, C.POINTER(C.c_void_p)]
@@ -84,6 +86,7 @@ def main():
                 print(f"{eid.decode()} {path} {label} {ANSWER[a]} {take(reason.value) or '-'}")
     findings = take(lib.ac_snapshot_findings_json(snap))
     print(f"findings_bytes {len(findings.encode())}")
+    print(f"report_bytes {len(take(lib.ac_snapshot_report_json(snap, 0)).encode())}")
     lib.ac_snapshot_free(snap)
 
     @CALLBACK

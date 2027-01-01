@@ -8,6 +8,18 @@ within v1).
 
 ## [Unreleased]
 
+Snapshot schema 1.10.0 (additive), C ABI 1.
+
+### Added
+
+- `library_version` at the top of every snapshot: the AudioCaps version that made it (refinement C-26). Optional in the
+  schema; snapshots of older versions don't have it.
+- `ac_snapshot_report_json(snap, max_bytes)`: an always redacted report for a bug report, `audiocaps-report-v1`, in the
+  envelope InputCaps and DisplayCaps use (C-24). The examples print its size.
+- Windows: the correlation key `pnp_container`, the Plug and Play container of one physical unit, as in InputCaps and
+  DisplayCaps, so a headset's audio and its buttons can be joined across the libraries. It's redacted like a serial
+  number. Captures number it (`redacted-container-1`), and such a number never looks like a real unit's hash.
+
 ### Fixed
 
 - A hint never shows a raw `{placeholder}`: a fact the snapshot lacks reads as "unknown" (refinement C-19).

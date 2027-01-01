@@ -22,8 +22,9 @@ use windows::Win32::Devices::FunctionDiscovery::{
     PKEY_Device_DeviceDesc, PKEY_Device_FriendlyName, PKEY_DeviceInterface_FriendlyName,
 };
 use windows::Win32::Devices::Properties::{
-    DEVPKEY_Device_DriverInfPath, DEVPKEY_Device_DriverProvider, DEVPKEY_Device_DriverVersion,
-    DEVPKEY_Device_EnumeratorName, DEVPKEY_Device_HardwareIds, DEVPROPTYPE,
+    DEVPKEY_Device_ContainerId, DEVPKEY_Device_DriverInfPath, DEVPKEY_Device_DriverProvider,
+    DEVPKEY_Device_DriverVersion, DEVPKEY_Device_EnumeratorName, DEVPKEY_Device_HardwareIds,
+    DEVPROP_TYPE_GUID, DEVPROPTYPE,
 };
 use windows::Win32::Foundation::{
     CloseHandle, DEVPROPKEY, HANDLE, PROPERTYKEY, RPC_E_CHANGED_MODE, S_FALSE, S_OK,
@@ -222,6 +223,8 @@ fn read_endpoint(device: &IMMDevice, opts: &ReadOptions) -> Option<EndpointDump>
                 Flow::Render
             }
         })?;
+    // The endpoint is a device node of its own, under the software enumerator.
+    let container_id = locate(&format!(r"SWD\MMDEVAPI\{id}")).and_then(container);
     let mut e = EndpointDump {
         id,
         flow,
@@ -235,6 +238,7 @@ fn read_endpoint(device: &IMMDevice, opts: &ReadOptions) -> Option<EndpointDump>
         mix_format: None,
         sysfx_disabled: None,
         adapter: None,
+        container_id,
         jacks: vec![],
         sink: None,
         shared: vec![],
@@ -487,14 +491,9 @@ fn pnp_device(instance: &str) -> PnpDevice {
         instance_id: instance.to_string(),
         ..PnpDevice::default()
     };
-    let wide: Vec<u16> = instance.encode_utf16().chain(Some(0)).collect();
-    let mut node = 0u32;
-    // SAFETY: NUL-terminated instance ID; `node` is a valid out-pointer.
-    if unsafe { CM_Locate_DevNodeW(&mut node, PCWSTR(wide.as_ptr()), CM_LOCATE_DEVNODE_NORMAL) }
-        != CR_SUCCESS
-    {
+    let Some(node) = locate(instance) else {
         return d;
-    }
+    };
     d.hardware_ids = devnode_strings(node, &DEVPKEY_Device_HardwareIds);
     d.enumerator = devnode_strings(node, &DEVPKEY_Device_EnumeratorName)
         .into_iter()
@@ -508,7 +507,39 @@ fn pnp_device(instance: &str) -> PnpDevice {
     d.driver_inf = devnode_strings(node, &DEVPKEY_Device_DriverInfPath)
         .into_iter()
         .next();
+    d.container_id = container(node);
     d
+}
+
+/// The device node of an instance ID, when the device is present.
+fn locate(instance: &str) -> Option<u32> {
+    let wide: Vec<u16> = instance.encode_utf16().chain(Some(0)).collect();
+    let mut node = 0u32;
+    // SAFETY: NUL-terminated instance ID; `node` is a valid out-pointer.
+    let r =
+        unsafe { CM_Locate_DevNodeW(&mut node, PCWSTR(wide.as_ptr()), CM_LOCATE_DEVNODE_NORMAL) };
+    (r == CR_SUCCESS).then_some(node)
+}
+
+/// A device's Plug and Play container id, lower case without braces.
+fn container(node: u32) -> Option<String> {
+    let mut ty = DEVPROPTYPE::default();
+    let mut buf = [0u8; 16];
+    let mut size = buf.len() as u32;
+    // SAFETY: `buf` has room for `size` bytes; a container id is a 16-byte GUID.
+    let r = unsafe {
+        CM_Get_DevNode_PropertyW(
+            node,
+            &DEVPKEY_Device_ContainerId,
+            &mut ty,
+            Some(buf.as_mut_ptr()),
+            &mut size,
+            0,
+        )
+    };
+    (r == CR_SUCCESS && ty == DEVPROP_TYPE_GUID)
+        .then(|| buf.get(..size as usize).and_then(super::dump::guid_text))
+        .flatten()
 }
 
 /// A string or string-list device property, as strings.
@@ -581,6 +612,7 @@ fn read_monitors() -> Vec<MonitorDump> {
         let mut m = MonitorDump {
             instance_id,
             edid_hex: None,
+            container_id: container(data.DevInst),
             error: None,
         };
         // SAFETY: opens the device's hardware key read-only; closed below.

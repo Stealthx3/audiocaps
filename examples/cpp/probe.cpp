@@ -52,6 +52,8 @@ int main(int argc, char **argv) try {
         }
         ac::String findings(ac_snapshot_findings_json(snap.get()));
         std::printf("findings_bytes %zu\n", std::strlen(findings.get()));
+        ac::String report(ac_snapshot_report_json(snap.get(), 0));
+        std::printf("report_bytes %zu\n", std::strlen(report.get()));
     }
     auto on_update = [](void *, const ac_snapshot *s, const char *diff) {
         std::printf("watch generation %llu endpoints %zu diff_bytes %zu\n",
